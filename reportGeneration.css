@@ -1,0 +1,272 @@
+/* === ROOT VARIABLES === */
+:root {
+  --accent-1: linear-gradient(135deg,#0d6efd 0%, #4dabf7 100%);
+  --accent-2: linear-gradient(135deg,#20c997 0%, #6ee7d3 100%);
+  --accent-3: linear-gradient(135deg,#ffc107 0%, #ffd27a 100%);
+  --accent-4: linear-gradient(135deg,#ff7a59 0%, #ff9a7a 100%);
+
+  --deep-blue: #08324a;
+  --teal: #0ea5a4;
+  --light-teal: #3ecac1;
+  --coral: #ff7a59;
+
+  --card-bg: linear-gradient(145deg, rgba(255,255,255,0.95), rgba(244,255,252,0.90));
+  --card-border: rgba(255,255,255,0.25);
+  --radius: 14px;
+  --transition: 0.25s cubic-bezier(.25,.8,.25,1);
+  --font: "Inter", "Segoe UI", Roboto, sans-serif;
+}
+
+/* === BASE === */
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: var(--font);
+  background:
+    radial-gradient(1000px 600px at 20% 20%, rgba(14,165,164,0.1), transparent 70%),
+    radial-gradient(800px 600px at 80% 90%, rgba(13,110,253,0.08), transparent 70%),
+    linear-gradient(135deg, #eef8fa 0%, #e8f1f9 100%);
+  color: #042026;
+  overflow-x: hidden;
+}
+
+.app {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* === SIDEBAR (UNCHANGED) === */
+.sidebar {
+  width: 260px;
+  background: linear-gradient(180deg, #084a58, #0a3c52);
+  color: #eaffff;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255,255,255,0.1);
+  box-shadow: 6px 0 25px rgba(3,18,24,0.12);
+  height: 100vh;
+  position: sticky;
+  top: 0;
+}
+
+.sidebar .brand {
+  font-weight: 800;
+  font-size: 20px;
+  text-align: center;
+  color: #fefefe;
+  padding: 10px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  margin-bottom: 18px;
+}
+
+.sidebar .nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sidebar .nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  color: rgba(235,249,249,0.95);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 15px;
+  transition: 0.3s;
+}
+.sidebar .nav a:hover {
+  background: rgba(14,165,164,0.15);
+  transform: translateX(4px);
+}
+.sidebar .nav a.active {
+  background: rgba(255,122,89,0.12);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: inset 4px 0 0 0 #ff7a59, 0 0 10px rgba(255,122,89,0.2);
+}
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.85);
+  text-align: center;
+  font-size: 14px;
+}
+
+/* === MAIN CONTENT === */
+.main {
+  flex: 1;
+  min-height: 100vh;
+  overflow-y: auto;
+  padding: 50px 70px 60px 90px;
+  margin-left: 0px;
+  box-sizing: border-box;
+  background:
+    linear-gradient(145deg, #fdfefe 0%, #f3fafc 100%),
+    radial-gradient(800px 600px at 30% 10%, rgba(13,110,253,0.08), transparent 70%),
+    radial-gradient(900px 700px at 90% 90%, rgba(14,165,164,0.08), transparent 70%);
+  transition: margin-left 0.3s ease;
+}
+
+.main::before {
+  content: "";
+  position: fixed;
+  left: 260px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(0, 0, 0, 0.05);
+  z-index: 1;
+}
+
+/* HEADER */
+.main h3 {
+  font-size: 30px;
+  font-weight: 800;
+  color: var(--deep-blue);
+  margin-bottom: 30px;
+  border-bottom: 3px solid rgba(13,110,253,0.12);
+  padding-bottom: 10px;
+  letter-spacing: -0.3px;
+}
+
+/* === SUMMARY CARDS === */
+#summaryRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+.summary-card {
+  flex: 1 1 calc(25% - 20px);
+  color: #fff;
+  padding: 24px;
+  border-radius: var(--radius);
+  position: relative;
+  min-height: 110px;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.08);
+  backdrop-filter: blur(12px);
+  transition: transform .3s ease, box-shadow .3s ease;
+  background-blend-mode: multiply;
+}
+.summary-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 18px 40px rgba(8,24,36,0.15);
+}
+
+/* Each summary card color */
+.summary-card:nth-child(1){ background: var(--accent-1); }
+.summary-card:nth-child(2){ background: var(--accent-2); color: #042624; }
+.summary-card:nth-child(3){ background: var(--accent-3); color: #3d2b04; }
+.summary-card:nth-child(4){ background: var(--accent-4); }
+
+/* content inside */
+.summary-card .label {
+  font-size: 0.9rem;
+  opacity: 0.9;
+  font-weight: 600;
+  margin-bottom: 6px;
+  letter-spacing: 0.2px;
+}
+.summary-card .value {
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+
+/* === CARD PANELS === */
+.card-panel {
+  position: relative;
+  margin-bottom: 24px;
+  border-radius: var(--radius);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 8px 30px rgba(0,0,0,0.05);
+  background: var(--card-bg);
+  transition: var(--transition);
+  padding: 20px;
+}
+.card-panel:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 40px rgba(0,0,0,0.08);
+}
+.card-panel::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 6px;
+  background: linear-gradient(180deg, rgba(13,110,253,0.95), rgba(14,165,164,0.85));
+  border-radius: 0 6px 6px 0;
+  opacity: 0.9;
+}
+
+/* === TABLES === */
+.table thead th {
+  background: linear-gradient(90deg, rgba(13,110,253,0.95), rgba(14,165,164,0.85));
+  color: #fff !important;
+  font-weight: 700;
+  border-bottom: none;
+}
+.table tbody tr:hover {
+  background: rgba(13,110,253,0.05);
+  transition: background .25s ease;
+}
+
+/* === BUTTONS === */
+.btn-outline-secondary {
+  border-color: rgba(13,110,253,0.12);
+  color: #072b3a;
+  background: linear-gradient(180deg,#ffffff,#fbfdff);
+  transition: var(--transition);
+}
+.btn-outline-secondary:hover {
+  background: rgba(13,110,253,0.1);
+  border-color: rgba(13,110,253,0.2);
+}
+
+.btn-danger {
+  background: linear-gradient(90deg,#ff7a59,#ff5f3b);
+  border: none;
+  color: white;
+  box-shadow: 0 4px 12px rgba(255,122,89,0.3);
+}
+.btn-danger:hover { transform: translateY(-1px); }
+
+.btn-success {
+  background: linear-gradient(90deg,#20c997,#10b37a);
+  border: none;
+  color: white;
+  box-shadow: 0 4px 12px rgba(32,201,151,0.25);
+}
+.btn-success:hover { transform: translateY(-1px); }
+
+/* === SCROLLBAR STYLE === */
+.main::-webkit-scrollbar {
+  width: 10px;
+}
+.main::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #20c997, #0ea5a4);
+  border-radius: 6px;
+}
+.main::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #0ea5a4, #0d6efd);
+}
+.main::-webkit-scrollbar-track {
+  background: rgba(0,0,0,0.05);
+  border-radius: 6px;
+}
+/* === RESPONSIVE === */
+@media (max-width: 900px) {
+  .sidebar { width: 80px; padding: 18px 10px; }
+  .main { margin-left: 80px; padding: 30px 24px; }
+  .sidebar .brand { font-size: 14px; }
+  .sidebar .nav a span { display: none; }
+  .sidebar .nav a i { font-size: 20px; margin: auto; }
+}
+@media (max-width: 767px) {
+  #summaryRow { flex-direction: column; }
+  .summary-card { flex: 1 1 100%; }
+}

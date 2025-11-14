@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Report Generation — Tumauini Water District</title>
+
+  <!-- Minimal styling (Bootstrap for layout) -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="reportGeneration.css">
+
+  <!-- libs -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+  <div class="app">   
+
+    <!-- Sidebar (structure kept) -->
+    <aside class="sidebar" aria-label="Main navigation">
+      <div class="brand">💧 Tumauini Water District</div>
+      <nav class="nav" role="menu" aria-label="Main">
+        <a href="MainDashboard.html"><i class="bi bi-speedometer2"></i> Dashboard</a>
+        <a href="useradd.html"><i class="bi bi-person-plus"></i> Add User</a>
+        <a href="maintenancerequest.html" id="linkMaintenanceRequests"><i class="bi bi-tools"></i> Maintenance Requests</a>
+        <a href="adminpanel.html" id="linkUserManagement"><i class="bi bi-people"></i> User Management</a>
+        <a href="recentlogs.html" id="linkUserLogs"><i class="bi bi-journal-text"></i> User Logs</a>
+        <a href="reportGeneration.html" id="linkReportGeneration"><i class="bi bi-file-earmark-bar-graph"></i> Report Generation</a>
+        <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
+      </nav>
+
+      <div class="sidebar-footer" aria-live="polite">
+        <small>Signed in as:</small>
+        <div id="sidebarSigned" style="margin-top:6px;font-weight:600"></div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <h3>Report Generation</h3>
+
+      <!-- Filters -->
+      <div class="card-panel mb-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label">Report Type</label>
+            <select id="reportType" class="form-select">
+              <option value="monthly" selected>Monthly</option>
+              <option value="daily">Daily</option>
+              <option value="range">Range</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Date From</label>
+            <input id="dateFrom" type="date" class="form-control"/>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Date To</label>
+            <input id="dateTo" type="date" class="form-control"/>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Customer</label>
+            <select id="customerSelect" class="form-select"><option value="">All Customers</option></select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Status</label>
+            <select id="statusSelect" class="form-select">
+              <option value="">Any</option>
+              <option value="Paid">Paid</option>
+              <option value="Partial">Partial</option>
+              <option value="Pending">Pending</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+
+          <div class="col-12 col-md-2">
+            <button id="generateBtn" class="btn btn-primary w-100"><i class="bi bi-graph-up"></i> Generate</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summaries -->
+      <div id="summaryRow" class="summary-row mb-3"></div>
+
+      <!-- Charts -->
+      <div class="row g-3 mb-3">
+        <div class="col-md-8">
+          <div class="card-panel">
+            <div class="d-flex justify-content-between">
+              <strong>Collections Over Time</strong>
+              <small id="chartSubtitle" class="small-muted"></small>
+            </div>
+            <canvas id="barChart" height="90"></canvas>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="card-panel mb-2">
+            <strong>Status Distribution</strong>
+            <canvas id="pieChart" height="120"></canvas>
+          </div>
+          <div class="card-panel">
+            <strong>Payment Trend</strong>
+            <canvas id="lineChart" height="120"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Table + pagination + exports -->
+      <div class="card-panel mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <strong>Detailed Records</strong>
+          <div>
+            <button id="printBtn" class="btn btn-outline-secondary btn-sm me-1"><i class="bi bi-printer"></i> Print</button>
+            <button id="pdfBtn" class="btn btn-danger btn-sm me-1"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+            <button id="excelBtn" class="btn btn-success btn-sm"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table id="reportTable" class="table table-striped table-sm mb-0">
+            <thead class="table-light"></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-2">
+          <div class="pager-controls">
+            <button id="prevBtn" class="btn btn-outline-primary btn-sm">Prev</button>
+            <button id="nextBtn" class="btn btn-outline-primary btn-sm">Next</button>
+            <span id="pageInfo" style="margin-left:10px"></span>
+          </div>
+          <div id="countInfo" class="small-muted"></div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+  const sidebarSigned = document.getElementById('sidebarSigned');
+
+  // ---------- Admin-only access (added, non-invasive) ----------
+  (function enforceAccess(){
+    const storedRole = (localStorage.getItem('role') || '').trim().toLowerCase();
+    if (!['admin','officestaff'].includes(storedRole)) {
+        alert("Access denied.");
+        window.location.href = "MainDashboard.html";
+        return;
+    }
+})();
+
+  // ---------- Utility ----------
+  function escapeHtml(s){ return String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+  function formatCurrency(n){ return '₱' + Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2}); }
+
+  // ---------- Signed in & sidebar active & hide admin links ----------
+  (function initSidebarDisplay(){
+      const storedRole = (localStorage.getItem('role') || '').trim().toLowerCase();
+      const roleLabelMap = { admin:'Administrator', officestaff:'Office Staff'};
+      const display = roleLabelMap[storedRole] || storedRole || 'User';
+      if (sidebarSigned) sidebarSigned.textContent = display;
+
+      if (storedRole === 'admin') {
+    const maintenanceLink = document.querySelector('a[href="maintenancerequest.html"]');
+    if (maintenanceLink) maintenanceLink.style.display = 'flex';
+}
+
+      // active link highlight
+      const current = (window.location.pathname.split('/').pop() || '').toLowerCase();
+      document.querySelectorAll('.sidebar .nav a').forEach(a=>{
+        const href = (a.getAttribute('href')||'').toLowerCase();
+        if (href === current || href.replace('.html','') === current.replace('.html','')) {
+          a.classList.add('active');
+          a.setAttribute('aria-current','page');
+        } else {
+          a.classList.remove('active');
+        }
+      });
+  })();
+</script>
+
+<script>
+(async function(){
+  'use strict';
+
+  // ---------------- CONFIG ----------------
+  const SUPABASE_URL = "https://qwimidecugbefevoriry.supabase.co";
+  const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3aW1pZGVjdWdiZWZldm9yaXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg4NTEyMDMsImV4cCI6MjA3NDQyNzIwM30.4KetMiKbB5n5ZJRFCEA-uZimNlL8uqoOt6d43Jc1kIc";
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const PAGE_SIZE = 50;            // rows per page
+  const CHART_THRESHOLD = 300;    // if page rows > threshold, skip detailed charts
+
+  // ---------------- DOM ----------------
+  const sidebarSigned = document.getElementById('sidebarSigned');
+  const reportTypeEl = document.getElementById('reportType');
+  const dateFromEl = document.getElementById('dateFrom');
+  const dateToEl = document.getElementById('dateTo');
+  const customerSelect = document.getElementById('customerSelect');
+  const statusSelect = document.getElementById('statusSelect');
+  const generateBtn = document.getElementById('generateBtn');
+
+  const summaryRow = document.getElementById('summaryRow');
+  const pageInfo = document.getElementById('pageInfo');
+  const countInfo = document.getElementById('countInfo');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+
+  const tableHead = document.querySelector('#reportTable thead');
+  const tableBody = document.querySelector('#reportTable tbody');
+
+  const barCtx = document.getElementById('barChart').getContext('2d');
+  const pieCtx = document.getElementById('pieChart').getContext('2d');
+  const lineCtx = document.getElementById('lineChart').getContext('2d');
+
+  const printBtn = document.getElementById('printBtn');
+  const pdfBtn = document.getElementById('pdfBtn');
+  const excelBtn = document.getElementById('excelBtn');
+
+  let barChart=null, pieChart=null, lineChart=null;
+  let currentPage = 0;
+  let lastTotalCount = 0;
+  let currentRows = [];
+
+  // ---------- Dates default ----------
+  const now = new Date();
+  const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
+  const lastOfMonth = new Date(now.getFullYear(), now.getMonth()+1, 0).toISOString().slice(0,10);
+  dateFromEl.value = firstOfMonth;
+  dateToEl.value = lastOfMonth;
+
+  // ---------- Load customers (simple) ----------
+  async function loadCustomers(){
+    try {
+      const res = await db.from('customerstbl').select('id,fullname,role').order('fullname',{ascending:true});
+      if (res.error) throw res.error;
+      const customers = (res.data||[]).filter(c=>!['admin','officestaff','fieldstaff'].includes((c.role||'').toLowerCase()));
+      customerSelect.innerHTML = '<option value="">All Customers</option>';
+      customers.forEach(c=>{
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.fullname || `Customer ${c.id}`;
+        customerSelect.appendChild(opt);
+      });
+    } catch(err){
+      console.warn('loadCustomers err', err);
+      customerSelect.innerHTML = '<option value="">All Customers</option>';
+    }
+  }
+
+  // ---------- Fetch payments with pagination ----------
+  async function fetchPayments({from=null,to=null,customer=null,status=null,page=0} = {}){ 
+    const start = page * PAGE_SIZE;
+    const end = start + PAGE_SIZE - 1;
+    try {
+      let q = db.from('payment').select(
+        'paymentid,paymentdate,amountpaid,status,user_id,verified_by,verified_at,balance,customerstbl(fullname,meterid)',
+        { count: 'exact' }
+      ).order('paymentdate',{ascending:true});
+
+      if (from) q = q.gte('paymentdate', from);
+      if (to) q = q.lte('paymentdate', to);
+      if (customer) q = q.eq('user_id', customer);
+      if (status) q = q.eq('status', status);
+
+      q = q.range(start, end);
+
+      const res = await q;
+      if (res.error) throw res.error;
+      return { rows: res.data || [], totalCount: res.count || 0 };
+    } catch(err){
+      console.error('fetchPayments error', err);
+      throw err;
+    }
+  }
+
+  // ---------- Renderers ----------
+  function computeSummary(rows){
+    const total = rows.reduce((s,r)=> s + (parseFloat(r.amountpaid)||0), 0);
+    const count = rows.length;
+    const avg = count ? total / count : 0;
+    const max = rows.reduce((m,r)=> Math.max(m, parseFloat(r.amountpaid)||0), 0);
+    return { total, count, avg, max };
+  }
+
+  function renderSummary(obj){
+    summaryRow.innerHTML = `
+      <div class="summary-card"><div class="small-muted">Total</div><div>${formatCurrency(obj.total)}</div></div>
+      <div class="summary-card"><div class="small-muted">Transactions</div><div>${obj.count}</div></div>
+      <div class="summary-card"><div class="small-muted">Average</div><div>${formatCurrency(obj.avg)}</div></div>
+      <div class="summary-card"><div class="small-muted">Highest</div><div>${formatCurrency(obj.max)}</div></div>
+    `;
+  }
+
+  function renderTable(rows){
+    currentRows = rows || [];
+    if (!rows.length) {
+      tableHead.innerHTML = '';
+      tableBody.innerHTML = '<tr><td class="text-center p-3" colspan="7">No records found</td></tr>';
+      return;
+    }
+    tableHead.innerHTML = `<tr>
+      <th>Payment ID</th><th>Date</th><th>Customer</th><th>Meter</th><th class="text-end">Amount</th><th>Status</th><th>Verified At</th>
+    </tr>`;
+    const frag = document.createDocumentFragment();
+    rows.forEach(r=>{
+      const tr = document.createElement('tr');
+      const date = r.paymentdate ? new Date(r.paymentdate).toLocaleDateString() : '';
+      const name = r.customerstbl?.fullname || '';
+      const meter = r.customerstbl?.meterid || '';
+      const amount = formatCurrency(parseFloat(r.amountpaid)||0);
+      const verifiedAt = r.verified_at ? new Date(r.verified_at).toLocaleString() : '';
+      tr.innerHTML = `<td>${escapeHtml(r.paymentid)}</td>
+        <td>${escapeHtml(date)}</td>
+        <td>${escapeHtml(name)}</td>
+        <td>${escapeHtml(meter)}</td>
+        <td class="text-end">${escapeHtml(amount)}</td>
+        <td>${escapeHtml(r.status || '')}</td>
+        <td>${escapeHtml(verifiedAt)}</td>`;
+      frag.appendChild(tr);
+    });
+    tableBody.innerHTML = '';
+    tableBody.appendChild(frag);
+  }
+
+  function destroyCharts(){
+    if (barChart) { barChart.destroy(); barChart = null; }
+    if (pieChart) { pieChart.destroy(); pieChart = null; }
+    if (lineChart) { lineChart.destroy(); lineChart = null; }
+  }
+
+  function renderCharts(rows, fromLabel='', toLabel=''){
+    destroyCharts();
+    if (!rows.length) return;
+    // if rows too many on page, skip heavy charts
+    if (rows.length > CHART_THRESHOLD) {
+      chartSubtitle.textContent = `Page rows ${rows.length} — charts skipped for performance`;
+      return;
+    }
+    // simple daily aggregation for page
+    const daily = {};
+    const statusCounts = {};
+    rows.forEach(r=>{
+      const key = r.paymentdate ? r.paymentdate.slice(0,10) : 'Unknown';
+      daily[key] = (daily[key]||0) + (parseFloat(r.amountpaid)||0);
+      statusCounts[r.status] = (statusCounts[r.status]||0) + 1;
+    });
+    const labels = Object.keys(daily).sort();
+    const values = labels.map(k=>daily[k]);
+
+    barChart = new Chart(barCtx, {
+      type:'bar',
+      data:{ labels: labels.map(l=>new Date(l).toLocaleDateString()), datasets:[{ label:'Collected', data: values }] },
+      options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} }
+    });
+
+    const pieLabels = Object.keys(statusCounts);
+    const pieValues = pieLabels.map(k=>statusCounts[k]);
+    pieChart = new Chart(pieCtx, { type:'doughnut', data:{ labels:pieLabels, datasets:[{ data:pieValues }] }, options:{ responsive:true } });
+
+    lineChart = new Chart(lineCtx, { type:'line', data:{ labels: labels.map(l=>new Date(l).toLocaleDateString()), datasets:[{ data: values, fill:true }] }, options:{ responsive:true, plugins:{legend:{display:false}} } });
+
+    chartSubtitle.textContent = (fromLabel && toLabel) ? `${fromLabel} — ${toLabel}` : '';
+  }
+
+  // ---------- Actions: generate, paging ----------
+  async function doGenerate(page=0){
+    try {
+      generateBtn.disabled = true;
+      generateBtn.textContent = 'Generating...';
+
+      const from = dateFromEl.value || null;
+      const to = dateToEl.value || null;
+      const customer = customerSelect.value || null;
+      const status = statusSelect.value || null;
+
+      const { rows, totalCount } = await fetchPayments({ from, to, customer, status, page });
+      lastTotalCount = totalCount;
+      currentPage = page;
+
+      renderTable(rows);
+      renderSummary(computeSummary(rows));
+      renderCharts(rows, from || '', to || '');
+
+      // update paging UI
+      const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+      pageInfo.textContent = `Page ${currentPage+1} of ${totalPages}`;
+      countInfo.textContent = `Showing ${rows.length} rows (total ${totalCount})`;
+      prevBtn.disabled = (currentPage <= 0);
+      nextBtn.disabled = ((currentPage+1) >= totalPages);
+    } catch(err){
+      console.error('doGenerate err', err);
+      alert('Failed to load data. See console for details.');
+    } finally {
+      generateBtn.disabled = false;
+      generateBtn.innerHTML = '<i class="bi bi-graph-up"></i> Generate';
+    }
+  }
+
+  generateBtn.addEventListener('click', ()=> doGenerate(0));
+  prevBtn.addEventListener('click', ()=> { if (currentPage>0) doGenerate(currentPage-1); });
+  nextBtn.addEventListener('click', ()=> { const totalPages = Math.max(1, Math.ceil(lastTotalCount / PAGE_SIZE)); if ((currentPage+1)<totalPages) doGenerate(currentPage+1); });
+
+  // ---------- Exports (current page) ----------
+  function exportExcel(rows){
+    if (!rows || !rows.length) return alert('No data to export');
+    const flat = rows.map(r=>({
+      PaymentID: r.paymentid,
+      Date: r.paymentdate,
+      Customer: r.customerstbl?.fullname || '',
+      Meter: r.customerstbl?.meterid || '',
+      Amount: parseFloat(r.amountpaid) || 0,
+      Status: r.status || '',
+      VerifiedAt: r.verified_at || ''
+    }));
+    const ws = XLSX.utils.json_to_sheet(flat);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Report');
+    XLSX.writeFile(wb, `report_page${currentPage+1}_${new Date().toISOString().slice(0,10)}.xlsx`);
+  }
+
+  async function exportPDF(rows){
+    if (!rows || !rows.length) return alert('No data to export');
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation:'landscape' });
+    doc.setFontSize(12);
+    doc.text('Tumauini Water District - Collection Report', 14, 14);
+    const head = [['Payment ID','Date','Customer','Meter','Amount','Status','Verified At']];
+    const body = rows.map(r=>[
+      r.paymentid,
+      r.paymentdate ? new Date(r.paymentdate).toLocaleDateString() : '',
+      r.customerstbl?.fullname || '',
+      r.customerstbl?.meterid || '',
+      '₱' + (parseFloat(r.amountpaid)||0).toFixed(2),
+      r.status || '',
+      r.verified_at ? new Date(r.verified_at).toLocaleString() : ''
+    ]);
+    doc.autoTable({ startY: 22, head, body, styles:{ fontSize:8 }});
+    doc.save(`report_page${currentPage+1}_${new Date().toISOString().slice(0,10)}.pdf`);
+  }
+
+  printBtn.addEventListener('click', ()=> window.print());
+  pdfBtn.addEventListener('click', ()=> exportPDF(currentRows));
+  excelBtn.addEventListener('click', ()=> exportExcel(currentRows));
+
+  // ---------- Init ----------
+  await loadCustomers();
+  await doGenerate(0);
+
+})(); // IIFE
+</script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Recent Logins — Tumauini Water District</title>
+
+<!-- Bootstrap -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet"/>
+
+<!-- Custom CSS -->
+<link rel="stylesheet" href="recentlogs.css">
+</head>
+
+<body>
+<div class="app">
+  <div id="sidebar-placeholder"></div>
+
+  <div class="section p-3">
+    <h5>Recent Login Logs</h5>
+
+    <div class="table-responsive mt-3">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Full Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Login Time</th>
+            <th>IP Address</th>
+            <th>User Agent</th>
+          </tr>
+        </thead>
+        <tbody id="loginLogsBody">
+          <!-- Logs will be inserted here dynamically -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Supabase -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const SUPABASE_URL = "https://qwimidecugbefevoriry.supabase.co";
+  const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3aW1pZGVjdWdiZWZldm9yaXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg4NTEyMDMsImV4cCI6MjA3NDQyNzIwM30.4KetMiKbB5n5ZJRFCEA-uZimNlL8uqoOt6d43Jc1kIc";
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const role = (localStorage.getItem('role') || '').toLowerCase();
+
+  // 🔒 Admin-only page
+  if (role !== 'admin') {
+    alert("Access denied. Only administrators can view recent logs.");
+    window.location.href = "MainDashboard.html";
+    return;
+  }
+
+  // Utility functions
+  function escapeHtml(s) {
+    return s ? s.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])) : '';
+  }
+
+  function capitalize(s) {
+    return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '';
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    return d.toLocaleString('en-PH', {
+      year: 'numeric', month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+  }
+
+  // Sidebar (admin-only)
+  async function loadSidebar() {
+    const roleLabelMap = { admin:'Administrator' };
+    const roleLabel = roleLabelMap[role] || capitalize(role) || 'User';
+    const sidebarHTML = `
+      <aside class="sidebar" role="navigation" aria-label="Main navigation" style="padding:16px;">
+        <div class="brand" style="font-weight:700;margin-bottom:8px">💧 Tumauini Water District</div>
+        <nav class="nav" role="menu" aria-label="Main">
+          <a href="MainDashboard.html"><i class="bi bi-speedometer2"></i> Dashboard</a>
+          <a href="useradd.html"><i class="bi bi-person-plus"></i> Add User</a>
+          <a href="maintenancerequest.html"><i class="bi bi-tools"></i> Maintenance Request</a>
+          <a href="adminpanel.html"><i class="bi bi-people"></i> User Management</a>
+          <a href="recentlogs.html"><i class="bi bi-journal-text"></i> User Logs</a>
+          <a href="reportGeneration.html"><i class="bi bi-file-earmark-bar-graph"></i> Report Generation</a>
+          <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
+        </nav>
+        <div class="sidebar-footer" style="margin-top:auto;font-size:13px;">
+          <small>Signed in as:</small>
+          <div id="sidebarSigned" style="margin-top:6px;font-weight:600">${escapeHtml(roleLabel)}</div>
+        </div>
+      </aside>
+    `;
+    document.getElementById('sidebar-placeholder').innerHTML = sidebarHTML;
+
+    // Highlight active link
+    const currentFile = (window.location.pathname.split('/').pop() || '').toLowerCase();
+    document.querySelectorAll('#sidebar-placeholder .nav a').forEach(a => {
+      const href = (a.getAttribute('href') || '').toLowerCase().replace(/\.html$/,'');
+      const normCurr = currentFile.replace(/\.html$/,'');
+      if (href === normCurr) {
+        a.classList.add('active');
+        a.setAttribute('aria-current','page');
+      } else {
+        a.classList.remove('active');
+        a.removeAttribute('aria-current');
+      }
+    });
+  }
+
+  // Load recent logins
+  async function loadRecentLogins() {
+    const logsTable = document.getElementById('loginLogsBody');
+    logsTable.innerHTML = `
+      <tr><td colspan="6" class="text-center text-muted py-3">
+        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+        Loading logs...
+      </td></tr>`;
+
+    try {
+      const { data, error } = await supabase
+        .from('login_logs')
+        .select('fullname, email, role, logged_in_at, ip_address, user_agent')
+        .order('logged_in_at', { ascending: false })
+        .limit(25);
+
+      if (error) throw error;
+
+      if (!data || data.length === 0) {
+        logsTable.innerHTML = `<tr><td colspan="6" class="text-center text-muted">No recent logins found.</td></tr>`;
+        return;
+      }
+
+      logsTable.innerHTML = data.map(row => {
+        const roleLabel = escapeHtml(capitalize(row.role));
+        const roleClass = `role-badge role-${(row.role||'customer').toLowerCase()}`;
+        return `
+          <tr>
+            <td>${escapeHtml(row.fullname || '-')}</td>
+            <td>${escapeHtml(row.email || '-')}</td>
+            <td><span class="${roleClass}">${roleLabel}</span></td>
+            <td>${formatDate(row.logged_in_at)}</td>
+            <td>${escapeHtml(row.ip_address || '—')}</td>
+            <td title="${escapeHtml(row.user_agent || 'N/A')}" style="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+              ${escapeHtml(row.user_agent || '—')}
+            </td>
+          </tr>`;
+      }).join('');
+
+    } catch (err) {
+      console.error("Error loading login logs:", err);
+      logsTable.innerHTML = `
+        <tr><td colspan="6" class="text-center text-danger">
+          Error loading logs: ${escapeHtml(err.message || String(err))}
+        </td></tr>`;
+    }
+  }
+
+  // Init
+  await loadSidebar();
+  await loadRecentLogins();
+});
+</script>
+
+</body>
+</html>

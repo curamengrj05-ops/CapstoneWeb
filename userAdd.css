@@ -1,0 +1,323 @@
+/* === ROOT VARIABLES === */
+:root{
+  --deep-blue: #08324a;
+  --teal: #0ea5a4;
+  --light-teal: #3ecac1;
+  --coral: #ff7a59;
+  --card-bg: linear-gradient(145deg, rgba(255,255,255,0.96), rgba(244,255,252,0.92));
+  --radius: 14px;
+  --transition: 0.22s cubic-bezier(.2,.9,.3,1);
+}
+
+/* === BASE === */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: var(--font);
+  background: linear-gradient(135deg, #f4fcfb 0%, #fefcfb 100%);
+  color: #042026;
+}
+.app { display: flex; height: 100vh; overflow: hidden; }
+
+/* === SIDEBAR === */
+/* ---------- SIDEBAR (UNCHANGED) ---------- */
+.sidebar {
+  width: 260px;
+  background: linear-gradient(180deg, #084a58, #0a3c52);
+  color: #eaffff;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255,255,255,0.1);
+  box-shadow: 6px 0 25px rgba(3,18,24,0.12);
+  height: 100vh;
+  position: sticky;
+  top: 0;
+}
+.sidebar .brand {
+  font-weight: 800;
+  font-size: 20px;
+  text-align: center;
+  color: #fefefe;
+  padding: 10px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  margin-bottom: 18px;
+}
+.sidebar .nav { display: flex; flex-direction: column; gap: 10px; }
+.sidebar .nav a {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px; border-radius: 10px;
+  color: rgba(235,249,249,0.95); text-decoration: none;
+  font-weight: 600; font-size: 15px; transition: 0.3s;
+}
+.sidebar .nav a:hover { background: rgba(14,165,164,0.15); transform: translateX(4px); }
+.sidebar .nav a.active {
+  background: rgba(255,122,89,0.12); color: #fff; font-weight: 700;
+  box-shadow: inset 4px 0 0 0 #ff7a59, 0 0 10px rgba(255,122,89,0.2);
+}
+.sidebar-footer {
+  margin-top: auto; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.85); text-align: center; font-size: 14px;
+}
+
+/* === Base content area (doesn't touch .sidebar) === */
+.content{
+  flex: 1;
+  padding: 48px 56px;
+  overflow-y: auto;
+  background: radial-gradient(circle at 15% 18%, #f0fffb 0%, #fffaf5 85%);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-height: 100vh;
+}
+
+/* subtle ambient glows */
+.content::before,
+.content::after{
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(100px);
+  opacity: 0.28;
+  z-index: 0;
+  pointer-events: none;
+}
+.content::before{
+  top: -120px; right: -100px; width: 380px; height: 380px;
+  background: radial-gradient(circle, rgba(14,165,164,0.18), transparent 70%);
+}
+.content::after{
+  bottom: -170px; left: -140px; width: 420px; height: 420px;
+  background: radial-gradient(circle, rgba(255,122,89,0.14), transparent 70%);
+}
+.content > *{ position: relative; z-index: 1; }
+
+/* header */
+.content h2{
+  margin: 0 0 18px 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  background: linear-gradient(90deg, var(--deep-blue), var(--teal));
+  background-clip: text;
+  -webkit-background-clip: text; /* needed for Chrome/Safari */
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+/* === Custom calendar icon overlay (for visibility + manual typing) === */
+.date-wrapper {
+  position: relative;
+  display: block;
+}
+
+/* ensure input keeps same padding but with room for icon */
+.date-wrapper input[type="date"],
+.date-wrapper input[type="text"] {
+  padding-right: 44px !important; /* space for custom icon */
+  cursor: text;
+}
+
+/* custom calendar icon placed above background svg icon (non-interfering) */
+.date-wrapper .calendar-icon {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--coral);
+  font-size: 1.18rem;
+  pointer-events: none; /* clicks pass through to the input */
+  z-index: 5;
+}
+
+/* card */
+.card{
+  border-radius: var(--radius);
+  padding: 34px;
+  background: var(--card-bg);
+  border: 1px solid rgba(14,165,164,0.12);
+  box-shadow: 0 12px 36px rgba(8,50,74,0.08);
+  backdrop-filter: blur(14px) saturate(160%);
+  width: 100%;
+  max-width: 1100px;
+  margin: 8px auto 40px auto;
+  overflow: visible;
+  position: relative;
+  transition: transform .28s ease, box-shadow .28s ease;
+}
+/* colored top accent line */
+.card::before{
+  content:"";
+  position: absolute;
+  left: 0; top: 0; height: 6px; width: 100%;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(90deg, var(--teal), var(--light-teal), var(--coral));
+  box-shadow: 0 3px 12px rgba(14,165,164,0.12);
+}
+.card:hover{ transform: translateY(-6px); box-shadow: 0 18px 48px rgba(8,50,74,0.12); }
+
+/* form layout */
+#addCustomerForm{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(320px, 1fr));
+  gap: 20px 28px;
+  width: 100%;
+}
+
+/* use Bootstrap spacing but ensure consistent width */
+.form-group, 
+#addCustomerForm .row,
+#addCustomerForm .col-md-6,
+#addCustomerForm .col-md-3{
+  box-sizing: border-box;
+}
+
+/* make the smaller bootstrap columns more generous on desktop so age & dob aren't cramped */
+#addCustomerForm .row .col-md-3{
+  min-width: 240px; /* ensures inputs aren't tiny on wide screens */
+  position: relative; /* needed for date icon if used with absolute pseudo */
+}
+
+/* inputs */
+.form-control,
+.form-select,
+textarea.form-control{
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid rgba(14,165,164,0.18);
+  padding: 12px 14px;
+  background: linear-gradient(145deg, #ffffff, #f7fffd);
+  font-size: 15px;
+  transition: box-shadow var(--transition), transform var(--transition);
+  box-shadow: inset 0 1px 3px rgba(14,165,164,0.05);
+  color: #063f48;
+  font-weight: 500;
+}
+
+/* ensure the numeric and date inputs use same box model and font sizing */
+input[type="number"],
+input[type="date"]{
+  -webkit-appearance: none;
+  appearance: none;
+  font-size: 15px;
+  padding: 12px 14px;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 12px;
+}
+
+/* === DATE ICON (inline SVG) & padding to avoid overlap ===
+   Using background-image keeps icon inside the input consistently.
+*/
+input[type="date"]{
+  padding-right: 44px; /* room for icon */
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ff7a59'><path d='M19 4h-1V2h-2v2H8V2H6v2H5C3.9 4 3 4.9 3 6v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 20px 20px;
+  background-color: transparent;
+}
+
+/* Make sure native picker indicator is not hidden (allow click on it).
+   Previously opacity:0 hid it; now keep it visible and clickable on WebKit browsers.
+*/
+input[type="date"]::-webkit-calendar-picker-indicator{
+  opacity: 1;
+  cursor: pointer;
+  display: inline-block;
+  /* don't change position or size - browser controls it */
+}
+
+/* focus states */
+.form-control:focus,
+.form-select:focus,
+input[type="date"]:focus,
+input[type="number"]:focus{
+  outline: none;
+  border-color: var(--coral);
+  box-shadow: 0 0 0 6px rgba(255,122,89,0.08), 0 6px 18px rgba(14,165,164,0.07);
+  transform: translateY(-1px);
+  background: #fffefb;
+}
+
+/* labels */
+label{ font-weight: 700; color: var(--deep-blue); margin-bottom: 6px; display:block; }
+
+/* form rows that contain selects */
+#addCustomerForm .row{ display:flex; gap:16px; align-items:flex-start; }
+
+/* ensure the two columns inside .row collapse nicely on small screens */
+@media(min-width: 992px){
+  /* keep the two-column visual on large screens */
+  #addCustomerForm .row .col-md-6{ flex: 1; }
+  #addCustomerForm .row .col-md-3{ flex: 0 0 auto; }
+}
+@media(max-width: 991px){
+  #addCustomerForm{ grid-template-columns: 1fr; }
+  #addCustomerForm .row{ flex-direction: column; }
+  #addCustomerForm .row .col-md-6,
+  #addCustomerForm .row .col-md-3{ width: 100%; min-width: 0; }
+  .content{ padding: 20px; }
+  .card{ padding: 18px; }
+}
+
+/* ACTION BUTTONS — scoped to card to override Bootstrap if needed */
+.card .form-actions{
+  grid-column: 1 / -1;
+  margin-top: 20px;
+  display:flex;
+  gap: 14px;
+  justify-content: flex-start; /* <<-- moved buttons to the LEFT */
+  align-items: center;
+  padding-top: 6px;
+  z-index: 5;
+}
+
+/* large clear primary button */
+.card .btn-primary{
+  background: linear-gradient(90deg, var(--teal), var(--light-teal)) !important;
+  border: none !important;
+  color: #fff !important;
+  font-weight: 700 !important;
+  padding: 12px 34px !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 22px rgba(14,165,164,0.22) !important;
+  transform-origin: center;
+  /* keep margin-left removed so it sits flush on the left as desired */
+  margin-left: 0;
+}
+
+/* secondary */
+.card .btn-secondary{
+  background: linear-gradient(90deg,#fff6f1,#fff3ec) !important;
+  border: 1px solid rgba(255,122,89,0.25) !important;
+  color: #5b3e2b !important;
+  padding: 12px 30px !important;
+  border-radius: 12px !important;
+}
+
+/* hover effects */
+.card .btn-primary:hover{ transform: translateY(-2px) scale(1.02); box-shadow: 0 12px 34px rgba(11,129,134,0.22) !important; filter: brightness(1.05); }
+.card .btn-secondary:hover{ transform: translateY(-2px); }
+
+/* message area */
+#message{ margin-top: 12px; font-weight: 600; color: var(--deep-blue); }
+
+/* small utility tweaks */
+.no-margin{ margin: 0; }
+.small-muted{ font-size: 13px; color: rgba(4,32,38,0.6); }
+
+/* make sure icons from bootstrap don't get hidden by backgrounds */
+.bi{ vertical-align: -.125em; }
+
+/* Final mobile polish */
+@media (max-width: 520px){
+  .content{ padding: 14px; }
+  .card{ padding: 16px; }
+  .card .form-actions{ flex-direction: column-reverse; gap: 10px; align-items: stretch; justify-content: center; }
+  .card .btn-primary, .card .btn-secondary{ width: 100%; }
+}
+

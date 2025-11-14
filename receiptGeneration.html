@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Receipt Generation — Tumauini Water District</title>
+
+<link rel="stylesheet" href="receipt.css">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
+
+<!-- html2canvas + jsPDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+  <div class="wrapper p-3">
+    <div class="top-controls d-flex align-items-center gap-2 mb-3">
+      <button class="btn btn-outline-secondary" onclick="handleBack()">← Back</button>
+      <button class="btn btn-primary" onclick="fetchAndPopulate()">Fetch Receipt</button>
+      <button id="btnGenerate" class="btn btn-success" onclick="generateAndUploadReceipt()">Generate & Upload Receipt</button>
+      <button class="btn btn-info" onclick="window.print()">Print Receipt</button>
+      <div style="margin-left:auto;color:#666;font-size:13px;" id="statusBanner">Ready</div>
+    </div>
+
+    <!-- MANUAL PAYMENT METHOD INPUT (added) -->
+    <div class="mb-3">
+      <label for="manualPaymentMethod" class="form-label"><strong>Payment Method</strong></label>
+      <input id="manualPaymentMethod" type="text" class="form-control" placeholder="e.g. Cash, GCash, Bank Transfer">
+    </div>
+
+    <div class="page d-flex gap-3" id="page">
+      <div class="receipt border p-3" id="receipt-left" data-copy="Customer's Copy" style="flex:1; background:#fff"></div>
+      <div class="receipt border p-3" id="receipt-right" data-copy="Office Copy" style="flex:1; background:#fff"></div>
+    </div>
+  </div>
+
+  <!-- Supabase client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+
+<script>
+/* =========================
+   CONFIG - change if needed
+   ========================= */
+const SUPABASE_URL = "https://qwimidecugbefevoriry.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3aW1pZGVjdWdiZWZldm9yaXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg4NTEyMDMsImV4cCI6MjA3NDQyNzIwM30.4KetMiKbB5n5ZJRFCEA-uZimNlL8uqoOt6d43Jc1kIc";
+
+/* ---------- Init Supabase ---------- */
+let supabaseClient = null;
+try {
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  console.log('Supabase initialized');
+} catch (e) {
+  console.error('Supabase init failed', e);
+  document.getElementById('statusBanner').innerText = 'Supabase init failed — using sample data';
+}
+
+/* ---------- DOM refs ---------- */
+const leftEl = document.getElementById('receipt-left');
+const rightEl = document.getElementById('receipt-right');
+const statusBanner = document.getElementById('statusBanner');
+const btnGenerate = document.getElementById('btnGenerate');
+
+/* ---------- State ---------- */
+let paymentRecord = null;
+let billRecord = null;
+let customerRecord = null;
+let meterRecord = null;
+let receiptUploaded = false;
+
+/* ---------- Helpers ---------- */
+function showLoading(msg = 'Loading...') { statusBanner.innerText = msg; btnGenerate.disabled = true; }
+function hideLoading() { statusBanner.innerText = 'Ready'; btnGenerate.disabled = false; }
+function showToast(msg, t = 3000) { statusBanner.innerText = msg; setTimeout(()=>{ if (!receiptUploaded) statusBanner.innerText = 'Ready'; }, t); }
+function safe(v, fallback='') { return (v === undefined || v === null) ? fallback : v; }
+function escHtml(str = '') { return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+/* parse URL params (treat "null" as missing) */
+function getUrlParams(){
+  const params = new URLSearchParams(window.location.search);
+  const rawPid = params.get('paymentid') || params.get('paymentId') || params.get('pid') || null;
+  const rawBid = params.get('billingid') || params.get('billingId') || params.get('bid') || null;
+  const paymentid = (rawPid === null || rawPid === 'null') ? null : Number(rawPid);
+  const billingid = (rawBid === null || rawBid === 'null') ? null : Number(rawBid);
+  return { paymentid: Number.isFinite(paymentid) ? paymentid : null, billingid: Number.isFinite(billingid) ? billingid : null };
+}
+
+/* Prevent leaving when receipt required */
+function needsReceipt() {
+  return Boolean(paymentRecord && !paymentRecord.receipt_url && !receiptUploaded);
+}
+window.addEventListener('beforeunload', (e) => {
+  if (needsReceipt()) { e.preventDefault(); e.returnValue = ''; return ''; }
+});
+
+/* Back button guard */
+function handleBack() {
+  if (needsReceipt()) {
+    statusBanner.innerText = 'Receipt not generated & sent. You cannot leave this page until receipt is uploaded.';
+    setTimeout(()=>{ statusBanner.innerText = 'Ready'; }, 3000);
+    return;
+  }
+  history.back();
+}
+
+/* ---------- Robust fetch that pulls exact joined rows ----------
+   Uses explicit foreign-key join syntax so Supabase returns related rows.
+   - For bills -> meters uses the FK name: bills_readingid_fkey
+   - For bills -> customerstbl uses FK: bills_user_id_fkey
+   (These FK names are taken from your schema / constraints you shared.)
+*/
+async function fetchAndPopulate(){
+  showLoading('Fetching exact data...');
+  try {
+    const params = getUrlParams();
+    let billingid = params.billingid;
+    const paymentid = params.paymentid;
+
+    // reset local state
+    paymentRecord = null;
+    billRecord = null;
+    customerRecord = null;
+    meterRecord = null;
+    receiptUploaded = false;
+
+    // 1) If paymentid provided, fetch payment first (maybeSingle)
+    if (paymentid && supabaseClient) {
+      const { data: pay, error: payErr } = await supabaseClient
+        .from('payment')
+        .select('*')
+        .eq('paymentid', paymentid)
+        .maybeSingle();
+
+      if (payErr) {
+        console.warn('payment fetch err', payErr);
+        showToast('Error fetching payment (see console)', 3000);
+      } else if (pay) {
+        paymentRecord = pay;
+        if (paymentRecord.receipt_url) receiptUploaded = true;
+        if (!billingid && paymentRecord.billingid) billingid = paymentRecord.billingid;
+      }
+    }
+
+    // if supabase not initialized, fallback to sample data
+    if (!supabaseClient) {
+      useSampleData();
+      hideLoading();
+      return;
+    }
+
+    // 2) If billingid known, fetch bill with exact joined meter & customer using FK join names
+    if (billingid) {
+      // note: use the appropriate FK names in the join selectors
+      // meters!bills_readingid_fkey(*) pulls the meter row that matches bills."readingID"
+      // customerstbl!bills_user_id_fkey(*) pulls the customerstbl row that matches bills.user_id
+      const { data: billData, error: billErr } = await supabaseClient
+        .from('bills')
+        .select(`
+          billingid,
+          user_id,
+          amount,
+          due_date,
+          status,
+          "readingID",
+          "currentReading",
+          previous_balance,
+          franchise_tax,
+          discount,
+          paid_amount,
+          imageUrl,
+          paid_at,
+          updated_at,
+          meters!bills_readingid_fkey(*),
+          customerstbl!bills_user_id_fkey(*)
+        `)
+        .eq('billingid', billingid)
+        .maybeSingle();
+
+      if (billErr) {
+        console.warn('bill fetch err', billErr);
+        showToast('Bill fetch error — see console');
+      } else if (billData) {
+        billRecord = billData;
+        // supabase returns joined rows under the keys we named
+        meterRecord = billRecord.meters || (Array.isArray(billRecord.meters) ? billRecord.meters[0] : null);
+        customerRecord = billRecord.customerstbl || (Array.isArray(billRecord.customerstbl) ? billRecord.customerstbl[0] : null);
+      } else {
+        billRecord = null;
+      }
+    } else {
+      // fallback: fetch latest bill (with joins) to use as fallback for dev/testing
+      const { data: latestArr, error: latestErr } = await supabaseClient
+        .from('bills')
+        .select(`
+          billingid,
+          user_id,
+          amount,
+          due_date,
+          status,
+          "readingID",
+          "currentReading",
+          previous_balance,
+          franchise_tax,
+          discount,
+          paid_amount,
+          imageUrl,
+          paid_at,
+          updated_at,
+          meters!bills_readingid_fkey(*),
+          customerstbl!bills_user_id_fkey(*)
+        `)
+        .order('due_date', { ascending: false })
+        .limit(1);
+
+      if (!latestErr && Array.isArray(latestArr) && latestArr.length) {
+        billRecord = latestArr[0];
+        meterRecord = billRecord.meters || (Array.isArray(billRecord.meters) ? billRecord.meters[0] : null);
+        customerRecord = billRecord.customerstbl || (Array.isArray(billRecord.customerstbl) ? billRecord.customerstbl[0] : null);
+      }
+    }
+
+    // 3) If we have a bill but no paymentRecord, fetch the latest payment for that bill
+    if (billRecord && !paymentRecord && supabaseClient) {
+      const { data: pays, error: paysErr } = await supabaseClient
+        .from('payment')
+        .select('*')
+        .eq('billingid', billRecord.billingid)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (!paysErr && Array.isArray(pays) && pays.length) {
+        paymentRecord = pays[0];
+        if (paymentRecord && paymentRecord.receipt_url) receiptUploaded = true;
+      }
+    }
+
+    // If payment references a user (user_id) and you want customerRecord to come from payment.user_id when bill.user_id is null:
+    if (!customerRecord && paymentRecord && paymentRecord.user_id) {
+      const { data: cFromPayment, error: cErr } = await supabaseClient
+        .from('customerstbl')
+        .select('*')
+        .eq('id', paymentRecord.user_id)
+        .maybeSingle();
+      if (!cErr && cFromPayment) customerRecord = cFromPayment;
+    }
+
+    // Normalize arrays (in case supabase returned arrays)
+    if (Array.isArray(meterRecord)) meterRecord = meterRecord[0] || null;
+    if (Array.isArray(customerRecord)) customerRecord = customerRecord[0] || null;
+
+    // compute cubicUsed & usageCharge now (we DO compute these specifically)
+    computeAndAttachUsage();
+
+    // render receipts
+    renderReceipts();
+    hideLoading();
+  } catch (err) {
+    console.error('fetchAndPopulate err', err);
+    showToast('Fetch error — see console');
+    useSampleData();
+    hideLoading();
+  }
+}
+
+/* Compute cubicUsed and usageCharge from meter/bill records and attach to billRecord
+   - cubicUsed = max(curr - prev, 0)
+   - usageCharge rule:
+     <= 0 -> 0
+     >0 && <=10 -> 250
+     >10 -> 250 + 14.50*(used-10)
+*/
+function computeAndAttachUsage(){
+  const b = billRecord || {};
+  const m = meterRecord || {};
+
+  const prev = (m.previousReading !== undefined && m.previousReading !== null) ? Number(m.previousReading)
+             : (b.previousReading !== undefined && b.previousReading !== null) ? Number(b.previousReading)
+             : (b.previous_reading !== undefined && b.previous_reading !== null) ? Number(b.previous_reading)
+             : null;
+
+  const curr = (m.currentReading !== undefined && m.currentReading !== null) ? Number(m.currentReading)
+             : (b.currentReading !== undefined && b.currentReading !== null) ? Number(b.currentReading)
+             : (b.current_reading !== undefined && b.current_reading !== null) ? Number(b.current_reading)
+             : null;
+
+  let cubicUsed = null;
+  if (prev !== null && curr !== null && !Number.isNaN(prev) && !Number.isNaN(curr)) {
+    cubicUsed = Math.max(0, Number(curr) - Number(prev));
+  } else {
+    // if bill has a stored consumption field, use it
+    if (b.consumption !== undefined && b.consumption !== null) {
+      cubicUsed = Number(b.consumption);
+      if (Number.isNaN(cubicUsed)) cubicUsed = null;
+    } else if (m.consumption !== undefined && m.consumption !== null) {
+      cubicUsed = Number(m.consumption);
+      if (Number.isNaN(cubicUsed)) cubicUsed = null;
+    }
+  }
+
+  let usageCharge = null;
+  if (cubicUsed === null) {
+    usageCharge = null;
+  } else {
+    if (cubicUsed <= 0) usageCharge = 0;
+    else if (cubicUsed > 0 && cubicUsed <= 10) usageCharge = 250;
+    else usageCharge = 250 + (cubicUsed - 10) * 14.5;
+    // round to 2 decimals
+    usageCharge = Number(usageCharge.toFixed(2));
+  }
+
+  // attach for rendering; leave original DB fields intact
+  if (!billRecord) billRecord = {};
+  billRecord._computed = { prevReading: prev, currReading: curr, cubicUsed, usageCharge };
+}
+
+/* ---------- Render receipts using DB fields + computed usage values ---------- */
+function renderReceipts() {
+  const p = paymentRecord || {};
+  const b = billRecord || {};
+  const c = customerRecord || {};
+  const m = meterRecord || {};
+  const computed = (b && b._computed) ? b._computed : {};
+
+  const pick = (obj, ...props) => {
+    for (const k of props) {
+      if (!obj) continue;
+      if (Object.prototype.hasOwnProperty.call(obj, k) && obj[k] !== null && obj[k] !== undefined && obj[k] !== '') return obj[k];
+    }
+    return null;
+  };
+
+  const safeText = (val) => (val !== null && val !== undefined && val !== '' ? escHtml(String(val)) : '—');
+
+  const statusText = safe(p.status || b.status || 'Pending');
+  const paymentIdText = p.paymentid ? `Receipt No: ${p.paymentid}` : '';
+  const dueDateText = b.due_date ? new Date(b.due_date).toLocaleDateString() : '—';
+
+  // use computed values where appropriate
+  const prevReading = (computed.prevReading !== undefined && computed.prevReading !== null) ? computed.prevReading : pick(m, 'previousReading', 'previous_reading', b.previous_reading);
+  const currReading = (computed.currReading !== undefined && computed.currReading !== null) ? computed.currReading : pick(m, 'currentReading', 'current_reading', b.currentReading, b.current_reading);
+  const cubicUsed = (computed.cubicUsed !== undefined && computed.cubicUsed !== null) ? computed.cubicUsed : pick(b, 'consumption', 'consumed_cubic', m?.consumption);
+  const usageCharge = (computed.usageCharge !== undefined && computed.usageCharge !== null) ? computed.usageCharge : pick(b, 'usage_charge', 'usageCharge', 'usage_charges');
+
+  const tariff = pick(m, 'tariffrate', 'tariff', 'tariff_rate', b?.tariffrate);
+  const prevBal = pick(b, 'previous_balance', 'prevBal', b?.previous_balance);
+  const franchise = pick(b, 'franchise_tax', 'franchise', b?.franchise_tax);
+  const discount = pick(b, 'discount', 'discount_amount', b?.discount);
+  const netBill = pick(b, 'amount', 'netBill', 'total_amount', b?.amount);
+  const amountPaid = pick(p, 'amountpaid', 'paid_amount', 'amount_paid', p?.amountpaid);
+
+  const fmtNumber = (v) => (v === null ? '—' : !isNaN(Number(v)) ? Number(v).toFixed(2) : escHtml(String(v)));
+  const fmtCurrency = (v) => (v === null ? '—' : !isNaN(Number(v)) ? `₱ ${Number(v).toFixed(2)}` : escHtml(String(v)));
+
+  const nNet = Number(netBill === null ? 0 : netBill);
+  const nPaid = Number(amountPaid === null ? 0 : amountPaid);
+  const EPS = 0.005;
+  const fullyPaid = (Math.abs(nNet - nPaid) <= EPS) || (String(statusText).toLowerCase() === 'paid');
+  const totalDueDisplay = fullyPaid ? `<span style="color:#0b8a3b;font-weight:800">Fully Paid</span>` : fmtCurrency(Math.max(nNet - nPaid, 0));
+
+  const commonHTML = `
+    <div class="header d-flex align-items-start mb-2" style="gap:12px;">
+      <div class="logo" aria-hidden="true" style="font-weight:800;font-size:20px;color:#0a6574">TWD</div>
+      <div class="org" style="flex:1">
+        <div class="title" style="font-weight:800">TUMAUINI WATER DISTRICT</div>
+        <div class="subtitle" style="font-size:12px;color:#666">Tumauini, Isabela · Tel: 09985745356 · tumauiniwdgmail.com</div>
+      </div>
+      <div style="text-align:right;font-size:12px;color:#666;">
+        <div style="font-weight:700">${new Date().toLocaleDateString()}</div>
+        <div style="font-size:11px">${escHtml(paymentIdText)}</div>
+      </div>
+    </div>
+
+    <div class="meta-row d-flex justify-content-between mb-2" style="font-size:13px">
+      <div><strong>Acct / Billing ID:</strong> ${safeText(pick(b, 'billingid', 'billing_id', 'id'))}</div>
+      <div><strong>Status:</strong> ${safeText(statusText)}</div>
+    </div>
+
+    <div class="section">
+      <div class="cust-grid mb-2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <div class="label" style="font-size:12px;color:#555">Customer</div>
+          <div style="font-weight:700">${safeText(pick(c, 'fullname', 'name', 'customer_name', b.customer_name))}</div>
+        </div>
+        <div>
+          <div class="label" style="font-size:12px;color:#555">Address</div>
+          <div style="font-weight:700">${safeText(pick(c, 'address', 'customer_address', b.customer_address))}</div>
+        </div>
+
+        <div>
+          <div class="label" style="font-size:12px;color:#555">Meter No.</div>
+          <div style="font-weight:700">${safeText(pick(c, 'meterid', 'meter_id', b.readingID, m?.readingID))}</div>
+        </div>
+        <div>
+          <div class="label" style="font-size:12px;color:#555">Due Date</div>
+          <div style="font-weight:700">${safeText(dueDateText)}</div>
+        </div>
+      </div>
+
+      <div class="readings d-flex gap-3 mb-3">
+        <div class="block" style="flex:1;text-align:center;border:1px solid #eee;padding:8px;border-radius:6px">
+          <div style="font-size:18px;font-weight:700">${fmtNumber(prevReading)}</div>
+          <div style="font-size:11px;color:#666">Previous (m³)</div>
+        </div>
+        <div class="block" style="flex:1;text-align:center;border:1px solid #eee;padding:8px;border-radius:6px">
+          <div style="font-size:18px;font-weight:700">${fmtNumber(currReading)}</div>
+          <div style="font-size:11px;color:#666">Current (m³)</div>
+        </div>
+        <div class="block" style="flex:1;text-align:center;border:1px solid #eee;padding:8px;border-radius:6px">
+          <div style="font-size:18px;font-weight:700">${fmtNumber(cubicUsed)}</div>
+          <div style="font-size:11px;color:#666">CUBIC METER USED</div>
+        </div>
+      </div>
+
+      <table class="details-table w-100 mb-3" style="border-collapse:collapse;font-size:13px">
+        <tr><td style="padding:6px 0">Tariff</td><td style="padding:6px 0;text-align:right">${safeText(tariff)}</td></tr>
+        <tr><td style="padding:6px 0">Usage Charge</td><td style="padding:6px 0;text-align:right">${fmtCurrency(usageCharge !== null ? usageCharge : null)}</td></tr>
+        <tr><td style="padding:6px 0">Previous Balance</td><td style="padding:6px 0;text-align:right">${fmtCurrency(prevBal !== null ? prevBal : null)}</td></tr>
+        <tr><td style="padding:6px 0">Franchise Tax</td><td style="padding:6px 0;text-align:right">${fmtCurrency(franchise !== null ? franchise : null)}</td></tr>
+        <tr><td style="padding:6px 0">Discount</td><td style="padding:6px 0;text-align:right">${fmtCurrency(discount !== null ? discount : null)}</td></tr>
+        <tr><td class="highlight" style="padding:8px 0;font-weight:800">NET BILL AMOUNT</td>
+            <td class="right highlight" style="padding:8px 0;text-align:right;font-weight:800">${fmtCurrency(netBill !== null ? netBill : null)}</td></tr>
+      </table>
+
+      <div class="totals d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <div class="label" style="font-size:12px;color:#666">Amount Paid</div>
+          <div style="font-weight:700">${fmtCurrency(amountPaid !== null ? amountPaid : null)}</div>
+        </div>
+
+        <div style="text-align:right">
+          <div class="label" style="font-size:12px;color:#666">TOTAL AMOUNT DUE</div>
+          <div class="amount" style="font-weight:800">${totalDueDisplay}</div>
+        </div>
+      </div>
+
+      <div class="footer" style="font-size:12px;color:#666">
+        <div><strong>Payment Method:</strong> ${escHtml(document.getElementById("manualPaymentMethod")?.value?.trim() || pick(p, 'payment_method', 'method', 'paymentMethod', 'Cash'))}</div>
+        <div style="margin-top:8px;color:#333;font-weight:600">Authorized Signature: ____________________________</div>
+        <div style="margin-top:8px;color:#777;font-size:11px">This is a computer-generated receipt. For inquiries, contact the Tumauini Water District office.</div>
+      </div>
+    </div>
+  `;
+
+  leftEl.innerHTML = `<div style="font-size:12px;font-weight:700;color:#0a6574;margin-bottom:8px;">${escHtml(leftEl.dataset.copy)}</div>` + commonHTML;
+  rightEl.innerHTML = `<div style="font-size:12px;font-weight:700;color:#0a6574;margin-bottom:8px;">${escHtml(rightEl.dataset.copy)}</div>` + commonHTML;
+}
+
+/* ---------- Build PDF from DOM nodes ---------- */
+async function buildPdfFromReceipts(receiptNodes = [leftEl, rightEl]) {
+  if (typeof html2canvas === 'undefined') throw new Error('html2canvas not loaded');
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'pt', format: 'letter', compress: true });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 20;
+  let addedFirst = false;
+
+  for (let i = 0; i < receiptNodes.length; i++) {
+    const node = receiptNodes[i];
+    if (!node) continue;
+    const canvas = await html2canvas(node, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+    const imgData = canvas.toDataURL('image/jpeg', 0.98);
+    const imgWidth = pageWidth - margin * 2;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    if (addedFirst) doc.addPage();
+
+    if (imgHeight <= pageHeight - margin * 2) {
+      doc.addImage(imgData, 'JPEG', margin, margin, imgWidth, imgHeight);
+    } else {
+      const totalHeightPx = canvas.height;
+      const pxPerPt = canvas.height / imgHeight;
+      const pageContentHeightPt = pageHeight - margin * 2;
+      const pageContentHeightPx = Math.round(pageContentHeightPt * pxPerPt);
+
+      let yOffsetPx = 0;
+      while (yOffsetPx < totalHeightPx) {
+        const sliceHeightPx = Math.min(pageContentHeightPx, totalHeightPx - yOffsetPx);
+        const sliceCanvas = document.createElement('canvas');
+        sliceCanvas.width = canvas.width;
+        sliceCanvas.height = sliceHeightPx;
+        const ctx = sliceCanvas.getContext('2d');
+        ctx.drawImage(canvas, 0, yOffsetPx, canvas.width, sliceHeightPx, 0, 0, canvas.width, sliceHeightPx);
+        const sliceData = sliceCanvas.toDataURL('image/jpeg', 0.98);
+        const sliceHeightPt = (sliceHeightPx / pxPerPt);
+        doc.addImage(sliceData, 'JPEG', margin, margin, imgWidth, sliceHeightPt);
+        yOffsetPx += sliceHeightPx;
+        if (yOffsetPx < totalHeightPx) doc.addPage();
+      }
+    }
+    addedFirst = true;
+  }
+
+  return doc.output('blob');
+}
+
+/* ---------- Upload PDF and update payment ---------- */
+async function uploadReceiptAndMarkPayment(receiptBlob, filename, paymentId) {
+  try {
+    showLoading('Uploading receipt...');
+
+    if (!supabaseClient) throw new Error('Supabase client not initialized');
+
+    const now = new Date().toISOString();
+    const file = new File([receiptBlob], filename, { type: 'application/pdf' });
+    const storageBucket = 'receipt';
+    const path = filename;
+
+    // Upload (upsert)
+    const { error: uploadErr } = await supabaseClient.storage.from(storageBucket).upload(path, file, { upsert: true });
+    if (uploadErr) {
+      console.error('Receipt upload error:', uploadErr);
+      showToast('Failed to upload receipt (storage).');
+      hideLoading();
+      return null;
+    }
+
+    // Get public url
+    const { data: urlData, error: urlErr } = await supabaseClient.storage.from(storageBucket).getPublicUrl(path);
+    if (urlErr) console.warn('getPublicUrl warning:', urlErr);
+    const publicUrl = urlData?.publicUrl || null;
+
+    // Update payment row with receipt_url
+    let updatedPayment = null;
+    if (paymentId) {
+      const { data: payDataArr, error: payUpdateErr } = await supabaseClient
+        .from('payment')
+        .update({ receipt_url: publicUrl, updated_at: now })
+        .eq('paymentid', paymentId)
+        .select();
+
+      if (payUpdateErr) {
+        console.warn('Payment update returned error:', payUpdateErr);
+      }
+
+      if (Array.isArray(payDataArr) && payDataArr.length > 0) {
+        updatedPayment = payDataArr[0];
+      } else {
+        // refetch single row if update didn't return it
+        const { data: freshPay, error: freshErr } = await supabaseClient.from('payment').select('*').eq('paymentid', paymentId).maybeSingle();
+        if (!freshErr) updatedPayment = freshPay;
+      }
+    } else {
+      // create a minimal payment record if none exists
+      const insertBody = {
+        billingid: billRecord?.billingid ?? null,
+        paymentdate: now,
+        amountpaid: paymentRecord?.amountpaid ?? 0,
+        receipt_url: publicUrl,
+        proofofpayment: paymentRecord?.proofofpayment ?? billRecord?.imageUrl ?? null,
+        status: paymentRecord?.status ?? 'Pending',
+        verified_at: paymentRecord?.verified_at ?? now,
+        created_at: now,
+        updated_at: now,
+        user_id: billRecord?.user_id ?? null
+      };
+      const { data: insertArr, error: insertErr } = await supabaseClient.from('payment').insert([insertBody]).select();
+      if (insertErr) console.warn('Payment insert returned error:', insertErr);
+      if (Array.isArray(insertArr) && insertArr.length) updatedPayment = insertArr[0];
+      else {
+        // fallback fetch
+        if (billRecord?.billingid) {
+          const { data: pays, error: paysErr } = await supabaseClient.from('payment').select('*').eq('billingid', billRecord.billingid).order('created_at', { ascending: false }).limit(1);
+          if (!paysErr && Array.isArray(pays) && pays.length) updatedPayment = pays[0];
+        }
+      }
+    }
+
+    if (updatedPayment) paymentRecord = updatedPayment;
+
+    showToast('Receipt uploaded and linked to payment.', 2500);
+    hideLoading();
+    return { receiptUrl: publicUrl, payment: updatedPayment || null };
+  } catch (err) {
+    console.error('uploadReceiptAndMarkPayment error:', err);
+    showToast('Error uploading receipt — see console');
+    hideLoading();
+    return null;
+  }
+}
+
+/* ---------- Finalize after upload: recompute paid totals & mark Paid ---------- */
+async function finalizeAfterUpload(paymentId, billingId) {
+  try {
+    if (!supabaseClient) return;
+
+    // fetch all payments for this bill (exclude rejected)
+    const { data: paymentsForBill, error: paymentsErr } = await supabaseClient
+      .from('payment')
+      .select('paymentid,amountpaid,status')
+      .eq('billingid', billingId);
+
+    if (paymentsErr) {
+      console.warn('Could not fetch payments for bill:', paymentsErr);
+      return;
+    }
+
+    const sumPaidRaw = (paymentsForBill || [])
+      .filter(p => String(p.status || '').toLowerCase() !== 'rejected')
+      .reduce((acc, p) => acc + Number(p.amountpaid || 0), 0);
+
+    const paidAmountRounded = Number(sumPaidRaw.toFixed(2));
+
+    // compute totalDue using bill.amount only (user's trigger added previous_balance into amount)
+    let totalDue = 0;
+    if (billRecord && Number(billRecord.billingid) === Number(billingId)) {
+      totalDue = Number((Number(billRecord.amount || 0)).toFixed(2));
+    } else {
+      const { data: b, error: bErr } = await supabaseClient.from('bills').select('amount').eq('billingid', billingId).maybeSingle();
+      if (!bErr && b) totalDue = Number((Number(b.amount || 0)).toFixed(2));
+    }
+
+    const EPS = 0.005;
+    const diff = Number((totalDue - paidAmountRounded).toFixed(2));
+    let billStatus = 'Pending';
+    if (paidAmountRounded <= 0) billStatus = 'Pending';
+    else if (diff > EPS) billStatus = 'Partial';
+    else billStatus = 'Paid';
+
+    // update bill paid_amount and status (do NOT change previous_balance)
+    const now = new Date().toISOString();
+    const billUpdates = {
+      paid_amount: paidAmountRounded,
+      status: billStatus,
+      paid_at: billStatus === 'Paid' ? now : null,
+      updated_at: now
+    };
+
+    const { error: billUpdErr } = await supabaseClient.from('bills').update(billUpdates).eq('billingid', billingId);
+    if (billUpdErr) {
+      console.warn('Could not update bill status:', billUpdErr);
+    }
+
+    // if fully paid, update this payment row status to 'Paid' (if not already)
+    if (paymentId && billStatus === 'Paid') {
+      const { error: pStatErr } = await supabaseClient.from('payment').update({ status: 'Paid', updated_at: now }).eq('paymentid', paymentId);
+      if (pStatErr) console.warn('Could not update payment status to Paid:', pStatErr);
+    }
+
+    // refresh local copies
+    if (paymentId) {
+      const { data: freshP } = await supabaseClient.from('payment').select('*').eq('paymentid', paymentId).maybeSingle();
+      if (freshP) paymentRecord = freshP;
+    }
+    if (billingId) {
+      const { data: freshB } = await supabaseClient.from('bills').select('*').eq('billingid', billingId).maybeSingle();
+      if (freshB) billRecord = freshB;
+    }
+
+    // recompute usage if needed, then render
+    computeAndAttachUsage();
+    renderReceipts();
+  } catch (err) {
+    console.error('finalizeAfterUpload err', err);
+  }
+}
+
+/* ---------- Generate PDF, upload and finalize ---------- */
+async function generateAndUploadReceipt(){
+  try {
+    if (!paymentRecord || !paymentRecord.paymentid) {
+      showToast('No payment record found — verify payment in dashboard first.');
+      return;
+    }
+
+    const amountPaidVal = Number(paymentRecord?.amountpaid ?? 0);
+    if (!amountPaidVal || amountPaidVal < 0) {
+      statusBanner.innerText = 'Amount missing — verify payment amount in the dashboard before generating receipt.';
+      setTimeout(()=>{ statusBanner.innerText = 'Ready'; }, 3500);
+      return;
+    }
+
+    btnGenerate.disabled = true;
+    statusBanner.innerText = 'Rendering receipt (preserving design)...';
+
+    const customerPdfBlob = await buildPdfFromReceipts([leftEl]);
+
+    const filename = `${(billRecord?.billingid)||'bill'}_${paymentRecord.paymentid}_${Date.now()}.pdf`;
+    statusBanner.innerText = 'Uploading receipt...';
+
+    const res = await uploadReceiptAndMarkPayment(customerPdfBlob, filename, paymentRecord.paymentid);
+
+    if (res && res.receiptUrl) {
+      receiptUploaded = true;
+      if (res.payment) paymentRecord = res.payment;
+
+      if (res.receiptUrl) window.open(res.receiptUrl, '_blank');
+      else window.open(URL.createObjectURL(customerPdfBlob), '_blank');
+
+      const pid = (paymentRecord && paymentRecord.paymentid) ? paymentRecord.paymentid : null;
+      const bid = (billRecord && billRecord.billingid) ? billRecord.billingid : null;
+      if (bid) await finalizeAfterUpload(pid, bid);
+
+      showToast('Receipt generated & uploaded', 2500);
+    } else {
+      window.open(URL.createObjectURL(customerPdfBlob), '_blank');
+      showToast('Receipt generated (not uploaded)');
+    }
+
+    setTimeout(()=>{ statusBanner.innerText = 'Ready'; btnGenerate.disabled = false; }, 1200);
+  } catch (err) {
+    console.error('generateAndUploadReceipt err', err);
+    statusBanner.innerText = 'Error generating/uploading receipt — see console';
+    btnGenerate.disabled = false;
+    setTimeout(()=>{ statusBanner.innerText = 'Ready'; }, 3000);
+  }
+}
+
+/* Auto-run fetch if page has params */
+window.addEventListener('DOMContentLoaded', () => {
+  const params = getUrlParams();
+  if (params.paymentid || params.billingid) fetchAndPopulate();
+  else useSampleData();
+});
+</script>
+</body>
+</html>

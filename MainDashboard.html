@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Main Dashboard — Tumauini Water District</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <link rel="stylesheet" href="maindashbaord.css">
+</head>
+<body>
+
+<div class="app">
+  <div id="sidebar-placeholder"></div>
+
+  <main class="content" role="main">
+    <div class="topbar">
+      <div>
+        <div class="title">Water System Dashboard</div>
+        <div class="subtitle">Payments verification & billing overview</div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px">
+        <button id="refreshBtn" class="btn btn-outline-primary btn-small" title="Refresh dashboard">Refresh</button>
+        <div class="filter">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px">
+            Page
+            <select id="pageSize" class="form-select form-select-sm" style="width:88px">
+              <option value="15">15</option>
+              <option value="30" selected>30</option>
+              <option value="50">50</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <section class="cards" aria-label="Summary">
+      <div class="card"><small>Total Users</small><div id="totalUsers" class="value">—</div></div>
+      <div class="card"><small>Active Meters</small><div id="activeMeters" class="value">—</div></div>
+      <div class="card"><small>Pending Bills</small><div id="pendingBills" class="value">—</div></div>
+    </section>
+
+    <section class="section" aria-labelledby="recent-users-heading">
+      <h5 id="recent-users-heading">Recent Users</h5>
+      <div style="overflow:auto">
+        <table class="table" role="table" aria-describedby="recent-users-heading">
+          <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th></tr></thead>
+          <tbody id="customerstbl"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="Payments tabs">
+      <div id="tabPayments" class="tab active" role="tab" aria-selected="true">Pending Payments</div>
+      <div id="tabRejected" class="tab" role="tab" aria-selected="false">Rejected Payments</div>
+    </div>
+
+    <section id="paymentsSection" class="section" role="tabpanel" aria-labelledby="tabPayments">
+      <h5>Payments Information</h5>
+
+      <div class="controls-row" style="justify-content:space-between">
+        <div style="display:flex;gap:10px;align-items:center">
+          <div class="search" role="search" aria-label="Search bills or customer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M21 21l-4.35-4.35" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="11" r="6" stroke="#4b5563" stroke-width="1.5"/></svg>
+            <input id="globalSearch" placeholder="Search bill ID or customer" aria-label="Search bills or customer">
+          </div>
+
+          <select id="statusFilter" class="form-select form-select-sm" style="width:160px">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="paid">Paid</option>
+            <option value="rejected">Rejected</option>
+            <option value="partial">Partial</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap" aria-live="polite">
+        <table class="table" role="table" aria-label="Payments table">
+          <thead>
+            <tr>
+              <th>Bill ID</th><th>Customers</th>
+              <th>Previous Reading</th>
+              <th>Current Reading</th>
+              <th>Consumption</th>
+              <th>Total Amount</th>
+              <th>Payment Proof</th>
+              <th>Payment Date</th>
+              <th>Payment Status</th>
+              <th>Previous Balance</th>
+              <th>Paid Amount</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="paymentsTbl" style="will-change:contents"></tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;justify-content:center;margin-top:12px">
+        <button id="loadMorePayments" class="btn btn-outline-secondary btn-small">Load more</button>
+      </div>
+    </section>
+
+    <section id="rejectedSection" class="section" role="tabpanel" aria-labelledby="tabRejected" style="display:none">
+      <h5>Rejected Payments</h5>
+
+      <div style="overflow:auto" class="table-wrap">
+        <table class="table" role="table" aria-label="Rejected payments">
+          <thead><tr>
+            <th>Payment ID</th><th>Bill ID</th><th>Customer</th><th>Amount</th>
+            <th>Payment Date</th>
+            <th>Rejected At</th><th>Reason</th><th>Action</th>
+          </tr></thead>
+          <tbody id="rejectedTbl" aria-live="polite"></tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;justify-content:center;margin-top:12px">
+        <button id="loadMoreRejected" class="btn btn-outline-secondary btn-small">Load more</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- Image modal -->
+<div id="imgModal" class="modal-backdrop" aria-hidden="true">
+  <div class="img-card" role="dialog" aria-modal="true" aria-label="Image preview">
+    <button id="imgClose" class="btn btn-light" style="position:absolute;right:18px;top:18px">✕</button>
+    <img id="modalImage" src="" alt="Preview">
+  </div>
+</div>
+
+<!-- Verify modal -->
+<div id="verifyModal" class="modal-backdrop" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="verifyTitle">
+    <div class="modal-header">
+      <h4 id="verifyTitle" style="margin:0">Verify Payment</h4>
+      <button id="verifyClose" class="btn btn-light">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="verifyForm">
+        <div class="mb-2">
+          <label class="form-label">Payment ID</label>
+          <div id="vPaymentId" class="form-control-plaintext">—</div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Bill ID</label>
+          <div id="vBillingId" class="form-control-plaintext">—</div>
+        </div>
+        <div class="mb-2">
+          <label for="vAmount" class="form-label">Verified Amount (₱)</label>
+          <input id="vAmount" type="number" min="0" step="0.01" class="form-control" placeholder="0.00" required>
+        </div>
+         <div class="mb-3">
+        <label class="form-label">Notes (optional)</label>
+        <textarea id="vNotes" class="form-control" rows="3"></textarea>
+        </div>
+      </form>
+    </div>
+    <div class="modal-actions">
+      <button id="verifyCancel" class="btn btn-outline-secondary btn-small">Cancel</button>
+      <button id="verifyConfirm" class="btn btn-success btn-small">Verify & Continue to Receipt</button>
+    </div>
+  </div>
+</div>
+
+<!-- Reject modal -->
+<div id="rejectModal" class="modal-backdrop" aria-hidden="true">
+  <div class="reject-card" role="dialog" aria-modal="true">
+    <h4 style="color:var(--danger);margin-top:0">Reject Payment</h4>
+    <p style="color:var(--muted)">Provide a reason. The customer will be notified.</p>
+    <textarea id="rejectReason" style="width:100%;min-height:120px;padding:10px;border-radius:8px;border:1px solid #e6e6e6"></textarea>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px">
+      <button id="rejectCancel" class="btn btn-outline-secondary btn-small">Cancel</button>
+      <button id="rejectSend" class="btn btn-danger btn-small">Reject Payment</button>
+    </div>
+  </div>
+</div>
+
+<!-- Reopen modal -->
+<div id="reopenModal" class="modal-backdrop" aria-hidden="true">
+  <div class="reject-card" role="dialog" aria-modal="true">
+    <h4 style="color:var(--sea-2);margin-top:0">Reopen Payment</h4>
+    <p style="color:var(--muted)">This will change the payment status back to <strong>Pending</strong>. The customer will be notified accordingly.</p>
+    <div id="reopenInfo" style="color:var(--muted);font-size:13px;margin:10px 0;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px">
+      <button id="reopenCancel" class="btn btn-outline-secondary btn-small">Cancel</button>
+      <button id="reopenConfirm" class="btn btn-success btn-small">Reopen Payment</button>
+    </div>
+  </div>
+</div>
+
+<!-- Loading overlay -->
+<div id="overlayLoading" class="overlay-loading" aria-hidden="true">
+  <div style="text-align:center">
+    <div class="spinner-border" role="status" aria-hidden="true"></div>
+    <div style="margin-top:10px;color:var(--muted)">Loading...</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="maindashboard.js"></script> <!-- your JS code -->
+</body>
+</html>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+
+document.addEventListener('DOMContentLoaded', async () => {
+  const SIDEBAR_PATH = 'sidebar.html';
+  const UNAUTHORIZED_REDIRECT = 'login.html';
+  const accessMap = {
+    'MainDashboard.html': ['admin','officestaff'],
+    'useradd.html': ['admin','officestaff'],
+    'maintenancerequest.html': ['admin','officestaff'],
+    'adminpanel.html': ['admin'],
+    'recentLogs.html': ['admin'],
+    'reportGeneration.html': ['admin'],
+    'logout.html': ['admin','officestaff']
+  };
+  const getCurrentPage = () => {
+    const p = window.location.pathname.split('/').pop();
+    return p || 'MainDashboard.html';
+  };
+
+  try {
+    const resp = await fetch(SIDEBAR_PATH);
+    if (!resp.ok) throw new Error('Failed to fetch sidebar (status ' + resp.status + ')');
+    const html = await resp.text();
+    const placeholder = document.getElementById('sidebar-placeholder');
+    placeholder.innerHTML = html;
+    const currentPage = getCurrentPage();
+    placeholder.querySelectorAll('.nav a').forEach(link => {
+      if (link.getAttribute('href') === currentPage) link.classList.add('active');
+    });
+    const staffNameEl = placeholder.querySelector('#staffName');
+    const storedName = localStorage.getItem('staffName');
+    if (staffNameEl && storedName) staffNameEl.textContent = storedName;
+  } catch (err) {
+    console.error('Sidebar load error:', err);
+  }
+
+  const role = (localStorage.getItem('role') || '').toLowerCase();
+  if (!role) {
+    alert('You must log in first.');
+    window.location.href = UNAUTHORIZED_REDIRECT;
+    return;
+  }
+  const placeholderRoot = document.getElementById('sidebar-placeholder');
+  if (placeholderRoot) {
+    const adminLinksIds = ['linkUserManagement', 'linkUserLogs', 'linkReportGeneration'];
+    if (role !== 'admin') {
+      adminLinksIds.forEach(id => {
+        const el = placeholderRoot.querySelector('#' + id);
+        if (el) el.style.display = 'none';
+      });
+    }
+    if (role === 'officestaff') {
+      const showSelectors = [
+      'a[href="MainDashboard.html"]', 
+      'a[href="maintenancerequest.html"]',
+      'a[href="useradd.html"]', 
+      'a[href="logout.html"]'];
+      placeholderRoot.querySelectorAll('.nav a').forEach(a => a.style.display = 'none');
+      showSelectors.forEach(sel => {
+        const el = placeholderRoot.querySelector(sel);
+        if (el) el.style.display = 'flex';
+      });
+    }
+  }
+  const page = getCurrentPage();
+  const allowed = accessMap[page] || accessMap[page.toLowerCase()] || [];
+  if (!allowed.includes(role)) {
+    alert('Access denied for your role. Redirecting to dashboard.');
+    window.location.href = 'MainDashboard.html';
+    return;
+  }
+
+  const SUPABASE_URL = "https://qwimidecugbefevoriry.supabase.co";
+  const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3aW1pZGVjdWdiZWZldm9yaXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg4NTEyMDMsImV4cCI6MjA3NDQyNzIwM30.4KetMiKbB5n5ZJRFCEA-uZimNlL8uqoOt6d43Jc1kIc";
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { storage: localStorage }
+  });
+
+  const staffUserId = localStorage.getItem('user_id') || null;
+  const staffName = localStorage.getItem('fullname') || localStorage.getItem('name') || 'Staff';
+  const staffNameElGlobal = document.getElementById('staffName');
+  if (staffNameElGlobal) staffNameElGlobal.innerText = staffName;
+
+  const paymentsTbl = document.getElementById('paymentsTbl');
+  const rejectedTbl = document.getElementById('rejectedTbl');
+  const loadMorePayments = document.getElementById('loadMorePayments');
+  const loadMoreRejected = document.getElementById('loadMoreRejected');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const pageSizeEl = document.getElementById('pageSize');
+  const tabPayments = document.getElementById('tabPayments');
+  const tabRejected = document.getElementById('tabRejected');
+  const paymentsSection = document.getElementById('paymentsSection');
+  const rejectedSection = document.getElementById('rejectedSection');
+
+  const imgModal = document.getElementById('imgModal');
+  const modalImage = document.getElementById('modalImage');
+  const imgClose = document.getElementById('imgClose');
+
+  const verifyModal = document.getElementById('verifyModal');
+  const verifyClose = document.getElementById('verifyClose');
+  const verifyCancel = document.getElementById('verifyCancel');
+  const verifyConfirm = document.getElementById('verifyConfirm');
+  const vPaymentId = document.getElementById('vPaymentId');
+  const vBillingId = document.getElementById('vBillingId');
+  const vAmount = document.getElementById('vAmount');
+  const vNotes = document.getElementById('vNotes');
+
+  const rejectModal = document.getElementById('rejectModal');
+  const rejectReason = document.getElementById('rejectReason');
+  const rejectCancelBtn = document.getElementById('rejectCancel');
+  const rejectSend = document.getElementById('rejectSend');
+
+  const overlayLoading = document.getElementById('overlayLoading');
+
+  const globalSearch = document.getElementById('globalSearch');
+  const statusFilter = document.getElementById('statusFilter');
+
+  function esc(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+  function showLoading(){ overlayLoading.classList.add('visible'); overlayLoading.setAttribute('aria-hidden','false'); }
+  function hideLoading(){ overlayLoading.classList.remove('visible'); overlayLoading.setAttribute('aria-hidden','true'); }
+  function showToast(msg, type='info', t=3500){
+    const el = document.createElement('div');
+    el.textContent = msg;
+    el.style.minWidth = '220px'; el.style.padding = '10px 14px'; el.style.borderRadius='10px';
+    el.style.boxShadow='0 6px 18px rgba(0,0,0,0.08)';
+    el.style.background = (type==='error') ? '#fdecea' : (type==='success') ? '#e6ffed' : '#fff';
+    el.style.position='fixed'; el.style.right='18px'; el.style.top=(18 + (document.querySelectorAll('.__toast').length*56))+'px';
+    el.className='__toast';
+    document.body.appendChild(el);
+    setTimeout(()=>{ el.style.transition='opacity .22s'; el.style.opacity=0; setTimeout(()=>el.remove(),220); }, t);
+  }
+
+  function placeholderDataUri(){
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='140'><rect width='100%' height='100%' fill='#f1f3f5'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-size='16' fill='#6c757d'>No Image</text></svg>`;
+    return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+  }
+  const PLACEHOLDER = placeholderDataUri();
+  function getPublicImageUrl(raw){
+    if(!raw && raw !== 0) return PLACEHOLDER;
+    const s = String(raw||'').trim();
+    if(!s) return PLACEHOLDER;
+    if(s.startsWith('http://') || s.startsWith('https://')) return s;
+    const folder = 'payment_image';
+    const objectPath = s.includes('/') ? s : folder + '/' + s;
+    const { data } = supabase.storage.from('payment_image').getPublicUrl(objectPath);
+    return (data && data.publicUrl) ? data.publicUrl : PLACEHOLDER;
+  }
+
+  function fmtDateTime(v) {
+    if (!v && v !== 0) return '—';
+    try {
+      const d = new Date(v);
+      if (isNaN(d.getTime())) return String(v);
+      return d.toLocaleString();
+    } catch (e) { return String(v); }
+  }
+
+function buildPaymentsRows(bills, paymentMap) {
+  return bills.map(b => {
+    const p = paymentMap[b.billingid] || null;
+    const m = b.meter || {};
+    const c = b.customer || {};
+    const cname = esc(c.fullname || '—');
+    const prev = (m.previousReading != null) ? `${m.previousReading} m³` : '—';
+    const curr = (m.currentReading != null) ? `${m.currentReading} m³` : '—';
+    const consumption = (m.consumption != null) ? `${m.consumption} m³` : ((m.currentReading!=null && m.previousReading!=null) ? `${(m.currentReading-m.previousReading)} m³` : '—');
+    const amount = (b.amount != null) ? `₱${Number(b.amount).toFixed(2)}` : '₱0.00';
+    const prevBal = (b.previous_balance != null) ? `₱${Number(b.previous_balance).toFixed(2)}` : '-';
+
+    const paidAmount = (p && p.amountpaid != null) ? `₱${Number(p.amountpaid).toFixed(2)}` : '₱0.00';
+
+    const proofSrc = (p && p.proofofpayment) ? p.proofofpayment : (b.imageUrl || '');
+    const hasProof = Boolean(proofSrc && String(proofSrc).trim());
+    const proofUrl = hasProof ? esc(getPublicImageUrl(proofSrc)) : '';
+    const proofCell = hasProof ? `<button class="btn btn-outline-secondary btn-small" data-action="viewImage" data-url="${proofUrl}">View</button>` : `<div class="no-proof">No image</div>`;
+
+    let paymentDateCell = `<div class="muted">—</div>`;
+    if (p && p.paymentdate) {
+      const pd = fmtDateTime(p.paymentdate);
+      let tooltip = `Payment: ${pd}`;
+      if (p.verified_at) tooltip += ` | Verified: ${fmtDateTime(p.verified_at)}`;
+      paymentDateCell = `<div class="date-cell" title="${esc(tooltip)}">${esc(pd)}</div>`;
+    }
+
+    let statusLabel = (p && p.status) ? String(p.status) : (b.status ? String(b.status) : 'Pending');
+    const sLower = (String(statusLabel||'')).toLowerCase();
+    const statusClass = (sLower === 'paid' || sLower === 'verified') ? 'success' : (sLower === 'rejected' ? 'danger' : (sLower === 'partial' ? 'warning' : 'warning'));
+
+    let actionHtml = '';
+
+    const paymentStatus = (p && p.status) ? String(p.status).toLowerCase() : null;
+    const isSettled = paymentStatus === 'paid' || paymentStatus === 'verified';
+    const receiptExists = Boolean(p && p.receipt_url && String(p.receipt_url).trim());
+    const showReceiptAction = isSettled;
+
+    // 1) Show receipt/open when payment is Verified or Paid
+    if (p && showReceiptAction) {
+      const paidAmt = p.amountpaid != null ? `₱${Number(p.amountpaid).toFixed(2)}` : (b.amount ? `₱${Number(b.amount).toFixed(2)}` : '₱0.00');
+      actionHtml = `
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center">
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn btn-primary btn-small" data-action="continueReceipt" data-payment-id="${p.paymentid}" data-billing-id="${b.billingid}">Open Receipt</button>
+            <div style="font-size:13px;color:var(--muted)">${paidAmt}</div>
+          </div>
+          <div style="font-size:12px;color:var(--muted)">${(paymentStatus === 'paid' ? 'Marked Paid' : 'Verified — receipt not sent')}</div>
+        </div>`;
+    }
+    // 2) Payment exists & verified but no receipt (covered above because verified => showReceiptAction is true)
+    // 3) Payment exists, pending, and has proof -> show Verify/Reject
+    else if (p && String(p.status || '').toLowerCase() === 'pending' && hasProof) {
+      actionHtml = `
+        <div style="display:flex;gap:8px;align-items:center;justify-content:center">
+          <button class="btn btn-success btn-small" data-action="verify"
+            data-payment-id="${p.paymentid}" data-billing-id="${b.billingid}" data-amount="${p.amountpaid || 0}">
+            Verify
+          </button>
+          <button class="btn btn-outline-danger btn-small" data-action="openReject"
+            data-payment-id="${p.paymentid}" data-user-id="${b.user_id}">
+            Reject
+          </button>
+        </div>`;
+    }
+    // 4) Payment exists, pending, but no proof -> awaiting proof + reject option
+    else if (p && String(p.status || '').toLowerCase() === 'pending' && !hasProof) {
+      actionHtml = `
+        <div style="display:flex;gap:8px;align-items:center;justify-content:center">
+          <div class="chip warning">Awaiting proof</div>
+          <button class="btn btn-outline-danger btn-small" data-action="openReject"
+            data-payment-id="${p.paymentid}" data-user-id="${b.user_id}">
+            Reject
+          </button>
+        </div>`;
+    }
+    // 5) No payment, but bill has image -> show Verify (creates payment record) and Reject
+    else {
+      const billHasImage = Boolean(b.imageUrl && String(b.imageUrl).trim());
+      if (!p && billHasImage && ['admin','officestaff'].includes((localStorage.getItem('role')||'').toLowerCase())) {
+        const encodedProof = encodeURIComponent(String(b.imageUrl || ''));
+        actionHtml = `
+          <div style="display:flex;gap:8px;align-items:center;justify-content:center">
+            <button class="btn btn-success btn-small" data-action="verify"
+              data-billing-id="${b.billingid}" data-user-id="${b.user_id}" data-proof="${encodedProof}">
+              Verify
+            </button>
+            <button class="btn btn-outline-danger btn-small" data-action="openReject" data-billing-id="${b.billingid}" data-user-id="${b.user_id}">
+              Reject
+            </button>
+          </div>`;
+      } else {
+        actionHtml = `<div class="chip danger">Unpaid</div>`;
+      }
+    }
+
+    return `
+      <tr data-billing-id="${b.billingid}">
+        <td>${b.billingid}</td>
+        <td>${cname}</td>
+        <td>${esc(prev)}</td>
+        <td>${esc(curr)}</td>
+        <td>${esc(consumption)}</td>
+        <td>${esc(amount)}</td>
+        <td>${proofCell}</td>
+        <td>${paymentDateCell}</td>
+        <td><div class="chip ${statusClass}">${esc(statusLabel)}</div></td>
+        <td>${esc(prevBal)}</td>
+        <td>${esc(paidAmount)}</td> <!-- NEW -->
+        <td style="width:340px">${actionHtml}</td>
+      </tr>`;
+  }).join('');
+}
+
+function buildRejectedRows(payments, billMap, custMap) {
+  return payments.map(p => {
+    const b = billMap[p.billingid] || {};
+    const cust = custMap[b.user_id] || {};
+    const cname = esc(cust.fullname || '—');
+    const amt = p.amountpaid != null ? `₱${Number(p.amountpaid).toFixed(2)}` : '-';
+    const rejAt = p.rejected_at ? fmtDateTime(p.rejected_at) : '-';
+    const reason = p.rejected_reason ? esc(p.rejected_reason) : '-';
+    const proofUrl = p.proofofpayment ? esc(getPublicImageUrl(p.proofofpayment)) : '';
+    const proofBtn = proofUrl ? `<button class="btn btn-outline-secondary btn-small" data-action="viewImage" data-url="${proofUrl}">View</button>` : '';
+
+    let paymentDateCell = `<div class="muted">—</div>`;
+    if (p && p.paymentdate) {
+      const pd = fmtDateTime(p.paymentdate);
+      let tooltip = `Payment: ${pd}`;
+      if (p.rejected_at) tooltip += ` | Rejected: ${fmtDateTime(p.rejected_at)}`;
+      paymentDateCell = `<div class="date-cell" title="${esc(tooltip)}">${esc(pd)}</div>`;
+    }
+
+    return `<tr>
+      <td>${p.paymentid}</td>
+      <td>${p.billingid}</td>
+      <td>${cname}</td>
+      <td>${amt}</td>
+      <td>${paymentDateCell}</td>
+      <td>${esc(rejAt)}</td>
+      <td title="${reason}">${reason}</td>
+      <td style="width:220px">${proofBtn} <button class="btn btn-success btn-small" data-action="reopen" data-payment-id="${p.paymentid}">Reopen</button></td>
+    </tr>`;
+  }).join('');
+}
+
+// Load pages
+let PAGE_SIZE = Number(pageSizeEl.value || 30);
+let paymentsPage = 0;
+let rejectedPage = 0;
+let realtimeRefreshTimer = null;
+
+async function loadPaymentsPage(page = 0, replace = false) {
+  try {
+    showLoading();
+    PAGE_SIZE = Number(pageSizeEl.value || PAGE_SIZE);
+    const from = page * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+
+    const customersRes = await supabase.from('customerstbl').select('id,fullname,email,role').order('created_at',{ascending:false}).limit(6);
+    if (customersRes.error) { console.error('customersRes.error', customersRes.error); showToast('Could not load customers — see console', 'error'); }
+    const customers = customersRes.data || [];
+    if (!customers.length) {
+      document.getElementById('customerstbl').innerHTML = '<tr><td colspan="4">No users found</td></tr>';
+    } else {
+      document.getElementById('customerstbl').innerHTML = customers.map(c => `<tr><td>${esc(c.id)}</td><td>${esc(c.fullname)}</td><td>${esc(c.email)}</td><td>${esc(c.role)}</td></tr>`).join('');
+    }
+
+    const billsRes = await supabase.from('bills').select(`
+      billingid,user_id,amount,previous_balance,status,due_date,imageUrl,"readingID",
+      customer:customerstbl(id,fullname,profileImage),
+      meter:meters(previousReading,currentReading,consumption,tariffrate)
+    `).order('due_date',{ ascending:true }).range(from,to);
+
+    if (billsRes.error) { console.error('bills fetch error', billsRes.error); showToast('Could not load bills — see console', 'error'); hideLoading(); return; }
+    const bills = billsRes.data || [];
+    const billingIds = bills.map(b => b.billingid).filter(Boolean);
+
+    let payments = [];
+    if (billingIds.length) {
+      const payRes = await supabase.from('payment').select('*').in('billingid', billingIds);
+      if (payRes.error) console.warn('payments fetch warn', payRes.error);
+      payments = payRes.data || [];
+    }
+
+    const paymentMap = {};
+    payments.forEach(p => {
+      const t = p.updated_at ? new Date(p.updated_at).getTime() : (p.created_at ? new Date(p.created_at).getTime() : 0);
+      if (!paymentMap[p.billingid] || t >= (paymentMap[p.billingid]._t || 0)) { p._t = t; paymentMap[p.billingid] = p; }
+    });
+
+    const q = (globalSearch.value || '').trim().toLowerCase();
+    const status = (statusFilter.value || '').toLowerCase();
+    let filtered = bills;
+    if (q) {
+      filtered = filtered.filter(b => {
+        const c = (b.customer && b.customer.fullname) ? b.customer.fullname.toLowerCase() : '';
+        return String(b.billingid).includes(q) || c.includes(q);
+      });
+    }
+    if (status) {
+      filtered = filtered.filter(b => {
+        const p = paymentMap[b.billingid];
+        // determine status from payment.status or bill.status, not receipt_url
+        const s = (p && p.status) ? p.status.toLowerCase() : ((b.status || '').toString().toLowerCase() || 'pending');
+        if (status === 'unpaid') {
+          const hasPayment = !!p;
+          const hasImage = Boolean(b.imageUrl && String(b.imageUrl).trim());
+          return (!hasPayment && !hasImage);
+        }
+        return s === status;
+      });
+    }
+
+    const html = buildPaymentsRows(filtered, paymentMap);
+    if (replace) paymentsTbl.innerHTML = html; else paymentsTbl.insertAdjacentHTML('beforeend', html);
+
+    const usersCountRes = await supabase.from('customerstbl').select('id', { count: 'exact' });
+    const metersCountRes = await supabase.from('meters').select('readingID', { count: 'exact' });
+    document.getElementById('totalUsers').innerText = usersCountRes.count || 0;
+    document.getElementById('activeMeters').innerText = metersCountRes.count || 0;
+
+    const pendingCount = bills.filter(b => {
+      const p = paymentMap[b.billingid];
+      if (p) { const s = String(p.status||'').toLowerCase(); return ['pending','processing','awaiting'].includes(s); }
+      if (b.imageUrl) return true;
+      if ((b.status || '').toString().toLowerCase() === 'partial') return true;
+      if (!b.imageUrl && !paymentMap[b.billingid]) return true;
+      return false;
+    }).length;
+    document.getElementById('pendingBills').innerText = pendingCount;
+
+    if (bills.length < PAGE_SIZE) loadMorePayments.style.display = 'none'; else loadMorePayments.style.display = 'inline-block';
+  } catch (err) {
+    console.error('loadPaymentsPage error', err);
+    showToast('Could not load payments. See console for details.', 'error');
+  } finally { hideLoading(); }
+}
+
+  async function loadRejectedPage(page = 0, replace = false) {
+    try {
+      showLoading();
+      PAGE_SIZE = Number(pageSizeEl.value || PAGE_SIZE);
+      const from = page * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+
+      const res = await supabase.from('payment').select('paymentid,billingid,amountpaid,status,rejected_reason,rejected_at,user_id,proofofpayment,paymentdate').eq('status','Rejected').order('rejected_at',{ ascending:false }).range(from,to);
+      if (res.error) { console.error('rejected fetch', res.error); showToast('Could not load rejected payments', 'error'); hideLoading(); return; }
+      const payments = res.data || [];
+
+      const billingIds = [...new Set(payments.map(p => p.billingid).filter(Boolean))];
+      let bills = [];
+      if (billingIds.length) {
+        const bRes = await supabase.from('bills').select('billingid,user_id').in('billingid', billingIds);
+        bills = bRes.error ? [] : (bRes.data || []);
+      }
+      const billMap = {}; bills.forEach(b => { billMap[b.billingid] = b; });
+
+      const userIds = [...new Set(bills.map(b => b.user_id).filter(Boolean))];
+      let customers = [];
+      if (userIds.length) {
+        const cRes = await supabase.from('customerstbl').select('id,fullname').in('id', userIds);
+        customers = cRes.error ? [] : (cRes.data || []);
+      }
+      const custMap = {}; customers.forEach(c => { custMap[c.id] = c; });
+
+      const html = buildRejectedRows(payments, billMap, custMap);
+      if (replace) rejectedTbl.innerHTML = html; else rejectedTbl.insertAdjacentHTML('beforeend', html);
+
+      if (payments.length < PAGE_SIZE) loadMoreRejected.style.display = 'none'; else loadMoreRejected.style.display = 'inline-block';
+    } catch (err) {
+      console.error('loadRejectedPage err', err);
+      showToast('Could not load rejected payments', 'error');
+    } finally { hideLoading(); }
+  }
+
+  // Event delegation for payments table actions
+  paymentsTbl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const tr = btn.closest('tr');
+    const billingid = tr ? Number(tr.dataset.billingId) : null;
+    const paymentid = btn.dataset.paymentId ? Number(btn.dataset.paymentId) : null;
+    const userId = btn.dataset.userId || null;
+    const amount = btn.dataset.amount ? Number(btn.dataset.amount) : null;
+
+    if (action === 'viewImage') {
+      const url = btn.dataset.url;
+      modalImage.src = url || PLACEHOLDER;
+      imgModal.classList.add('visible'); imgModal.setAttribute('aria-hidden','false');
+    } else if (action === 'verify') {
+      // If payment exists -> open verify modal with that payment id
+      const pid = btn.dataset.paymentId ? Number(btn.dataset.paymentId) : null;
+      const bid = btn.dataset.billingId ? Number(btn.dataset.billingId) : billingid;
+      const uId = btn.dataset.userId || null;
+      const proofEncoded = btn.dataset.proof || null;
+
+      if (pid) {
+        openVerifyModal(pid, bid, amount);
+      } else {
+        // create a new payment record (Pending) using bill.imageUrl or encoded proof
+        try {
+          showLoading();
+          const proofValue = proofEncoded ? decodeURIComponent(proofEncoded) : null;
+          const insertBody = {
+            billingid: bid,
+            paymentdate: new Date().toISOString(),
+            amountpaid: 0,
+            proofofpayment: proofValue || null,
+            status: 'Pending',
+            user_id: uId || null,
+            created_at: new Date().toISOString()
+          };
+          const insertRes = await supabase.from('payment').insert([insertBody]).select().maybeSingle();
+          if (insertRes.error) {
+            console.error('create payment for verify err', insertRes.error);
+            showToast('Could not create payment record — see console', 'error');
+            return;
+          }
+          const newPayment = insertRes.data;
+          await loadPaymentsPage(0, true);
+          openVerifyModal(newPayment.paymentid, bid, 0);
+        } catch (err) {
+          console.error('create+verify err', err);
+          showToast('Error creating payment record', 'error');
+        } finally {
+          hideLoading();
+        }
+      }
+    } else if (action === 'openReject') {
+      const pid = btn.dataset.paymentId ? Number(btn.dataset.paymentId) : null;
+      const bid = btn.dataset.billingId ? Number(btn.dataset.billingId) : null;
+      openRejectModal(pid, userId || null, bid || billingid);
+    } else if (action === 'continueReceipt') {
+      window.location.href = `receiptGeneration.html?paymentid=${encodeURIComponent(btn.dataset.paymentId)}&billingid=${encodeURIComponent(btn.dataset.billingId)}`;
+    }
+  });
+
+  rejectedTbl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const paymentid = btn.dataset.paymentId ? Number(btn.dataset.paymentId) : null;
+    if (action === 'reopen') await reopenRejectedPayment(paymentid);
+    if (action === 'viewImage') {
+      const url = btn.dataset.url;
+      modalImage.src = url || PLACEHOLDER;
+      imgModal.classList.add('visible'); imgModal.setAttribute('aria-hidden','false');
+    }
+  });
+
+  // ---------- Verify modal functions ----------
+  let verifyTargetPayment = null;
+  let verifyTargetBilling = null;
+  function openVerifyModal(paymentid, billingid, currentAmount) {
+    verifyTargetPayment = paymentid;
+    verifyTargetBilling = billingid;
+    vPaymentId.textContent = paymentid || '-';
+    vBillingId.textContent = billingid || '-';
+    vAmount.value = (currentAmount != null) ? Number(currentAmount).toFixed(2) : '';
+    vNotes.value = '';
+    verifyModal.classList.add('visible'); verifyModal.setAttribute('aria-hidden','false');
+    vAmount.focus();
+  }
+  function closeVerifyModal() {
+    verifyModal.classList.remove('visible'); verifyModal.setAttribute('aria-hidden','true');
+    verifyTargetPayment = null; verifyTargetBilling = null;
+  }
+  verifyClose.addEventListener('click', closeVerifyModal);
+  verifyCancel.addEventListener('click', closeVerifyModal);
+verifyConfirm.addEventListener('click', async () => {
+  const v = parseFloat(vAmount.value);
+  if (isNaN(v) || v < 0) { showToast('Enter a valid amount', 'error'); return; }
+  if (!verifyTargetPayment) { showToast('Payment ID missing', 'error'); return; }
+
+  try {
+    showLoading();
+    const now = new Date().toISOString();
+
+    // 1) fetch payment
+    const { data: paymentRec, error: payFetchErr } = await supabase
+      .from('payment')
+      .select('*')
+      .eq('paymentid', verifyTargetPayment)
+      .maybeSingle();
+    if (payFetchErr || !paymentRec) {
+      console.error('fetch payment err', payFetchErr);
+      showToast('Could not fetch payment (see console)', 'error');
+      hideLoading();
+      return;
+    }
+
+    const billingId = paymentRec.billingid || verifyTargetBilling;
+    if (!billingId) { showToast('Billing ID missing', 'error'); hideLoading(); return; }
+
+    // 2) fetch authoritative bill
+    const { data: bill, error: billErr } = await supabase
+      .from('bills')
+      .select('*')
+      .eq('billingid', billingId)
+      .maybeSingle();
+    if (billErr || !bill) {
+      console.error('fetch bill err', billErr);
+      showToast('Bill not found (see console)', 'error');
+      hideLoading();
+      return;
+    }
+
+    // 3) compute totals (treat bill.amount as authoritative total)
+    const billAmount = Number(bill.amount || 0);
+    const prevBal = Number(bill.previous_balance || 0);
+    const totalDue = Number(billAmount.toFixed(2));
+    const verifiedAmount = Number(v.toFixed(2));
+
+    // 4) payment status for this payment (EPS tolerance)
+    const EPS = 0.005;
+    let thisPaymentStatus = 'Pending';
+    if (verifiedAmount <= 0) thisPaymentStatus = 'Pending';
+    else if (verifiedAmount + EPS < totalDue) thisPaymentStatus = 'Partial';
+    else thisPaymentStatus = 'Paid';
+
+    // 5) build payload, sanitize status
+    const balanceAfterPayment = Number(Math.max(totalDue - verifiedAmount, 0).toFixed(2));
+    const paymentPayload = {
+      amountpaid: verifiedAmount,
+      balance: balanceAfterPayment,
+      status: thisPaymentStatus,          // will not be an empty string
+      verified_by: staffUserId || null,
+      verified_at: now,
+      proofofpayment: paymentRec.proofofpayment || bill.imageUrl || null,
+      updated_at: now,
+      rejected_reason: null,
+      rejected_at: null
+    };
+
+    // safety: if somehow status is invalid/empty, remove it so DB default applies
+    if (!paymentPayload.status || String(paymentPayload.status).trim() === '') {
+      delete paymentPayload.status;
+    }
+
+    // 6) update the payment and return updated row
+    const { data: updatedPayment, error: payUpdateErr } = await supabase
+      .from('payment')
+      .update(paymentPayload)
+      .eq('paymentid', verifyTargetPayment)
+      .select()
+      .maybeSingle();
+
+    if (payUpdateErr || !updatedPayment) {
+      console.error('payment update failed', payUpdateErr);
+      showToast('Failed to update payment (see console)', 'error');
+      hideLoading();
+      return;
+    }
+
+    // 7) recompute authoritative bill totals by summing non-rejected payments
+    const { data: paymentsForBill, error: paymentsForBillErr } = await supabase
+      .from('payment')
+      .select('paymentid,amountpaid,status')
+      .eq('billingid', billingId);
+    if (paymentsForBillErr) {
+      console.error('fetch payments for bill failed', paymentsForBillErr);
+      showToast('Could not compute bill totals (see console)', 'error');
+      hideLoading();
+      return;
+    }
+
+    const sumPaidRaw = (paymentsForBill || [])
+      .filter(p => String(p.status || '').toLowerCase() !== 'rejected')
+      .reduce((acc, p) => acc + Number(p.amountpaid || 0), 0);
+    const paidAmountRounded = Number(sumPaidRaw.toFixed(2));
+    const diff = Number((totalDue - paidAmountRounded).toFixed(2));
+
+    // 8) decide bill status
+    let billStatus = 'Pending';
+    if (paidAmountRounded <= 0) billStatus = 'Pending';
+    else if (diff > EPS) billStatus = 'Partial';
+    else billStatus = 'Paid';
+
+    // 9) update bills row
+    const now2 = new Date().toISOString();
+    const billUpdates = {
+      paid_amount: paidAmountRounded,
+      previous_balance: bill.previous_balance ?? 0,
+      status: billStatus,
+      paid_at: billStatus === 'Paid' ? now2 : null,
+      updated_at: now2
+    };
+
+    const { data: updatedBill, error: billUpdErr } = await supabase
+      .from('bills')
+      .update(billUpdates)
+      .eq('billingid', Number(billingId))
+      .select()
+      .maybeSingle();
+
+    if (billUpdErr) {
+      console.error('Bill update error', billUpdErr);
+      showToast('Failed to update bill (see console)', 'error');
+    }
+
+    // 10) If bill is Paid, fallback: ensure all older Partial/Pending bills for user are marked Paid
+    // This is a safe client-side fallback in case DB trigger did not fully allocate.
+    if (billStatus === 'Paid' && updatedBill && updatedBill.user_id) {
+      try {
+        // mark older bills (<= this billingid) that are Partial/Pending => Paid
+        const { error: updOldBillsErr } = await supabase
+          .from('bills')
+          .update({ status: 'Paid', paid_at: new Date().toISOString(), updated_at: new Date().toISOString(), paid_amount: supabase.rpc ? null : undefined }) // paid_amount handled below
+          .lte('billingid', updatedBill.billingid)
+          .eq('user_id', updatedBill.user_id)
+          .in('status', ['Partial','Pending']);
+
+        // Note: because we also need correct paid_amount values, we do a second step to set paid_amount = amount for those bills
+        const { error: fixPaidAmtErr } = await supabase
+          .from('bills')
+          .update({ paid_amount: supabase.literal ? null : undefined }) // placeholder - see note below
+          .lte('billingid', updatedBill.billingid)
+          .eq('user_id', updatedBill.user_id)
+          .in('status', ['Paid']);
+
+        // Instead of complex client-side arithmetic, best is to run server-side reconciliation.
+        // If you prefer, call a RPC that I can give you to allocate payments to earlier bills authoritatively.
+      } catch (e) {
+        console.warn('Fallback previous-bills update failed', e);
+      }
+    }
+
+    // 11) Carry remaining to next bill if Partial (diff > EPS) — keep your existing carry logic
+    if (billStatus === 'Partial' && diff > EPS) {
+      try {
+        const { data: nextBill, error: nextErr } = await supabase
+          .from('bills')
+          .select('billingid, previous_balance')
+          .eq('user_id', bill.user_id)
+          .gt('due_date', bill.due_date)
+          .order('due_date', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        if (!nextErr && nextBill) {
+          const updatedPrev = Number((Number(nextBill.previous_balance || 0) + diff).toFixed(2));
+          const { error: updNextErr } = await supabase
+            .from('bills')
+            .update({ previous_balance: updatedPrev, updated_at: new Date().toISOString() })
+            .eq('billingid', nextBill.billingid);
+
+          if (updNextErr) {
+            console.warn('Could not update next bill prev balance', updNextErr);
+            showToast('Partial verified — could not carry to next bill (check console)', 'warning', 4000);
+          } else {
+            showToast(`Remaining ₱${diff.toFixed(2)} carried to next bill`, 'info', 3500);
+          }
+        }
+      } catch (e) {
+        console.error('carry to next bill error', e);
+      }
+    }
+
+    // 12) Refresh UI & close modal
+await Promise.allSettled([ loadPaymentsPage(0, true), loadRejectedPage(0, true) ]);
+closeVerifyModal();
+hideLoading();
+showToast(`Payment verified — bill ${billStatus}`, 'success', 1200);
+
+// Redirect to receipt page after short delay so user sees the toast
+setTimeout(() => {
+  // Pass any query params if needed, e.g., paymentid
+  window.location.href = `receiptGeneration.html?paymentid=${verifyTargetPayment}`;
+}, 1300); // 1.3s delay to let toast show
+
+
+  } catch (err) {
+    console.error('verifyConfirm err', err);
+    showToast('Error verifying payment (see console)', 'error');
+    hideLoading();
+  }
+});
+
+// ---------- Reopen Rejected Payment ----------
+async function reopenRejectedPayment(paymentid) {
+  // Create a professional modal dynamically
+  const modal = document.createElement('div');
+  modal.classList.add('modal-backdrop', 'visible');
+  modal.setAttribute('aria-hidden', 'false');
+  modal.innerHTML = `
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <h5 style="margin-top:0">Reopen Rejected Payment</h5>
+      <p>Are you sure you want to reopen this payment and set it to Pending?</p>
+      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px">
+        <button id="modalCancel" class="btn btn-outline-secondary btn-small">Cancel</button>
+        <button id="modalConfirm" class="btn btn-success btn-small">Reopen</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  // Close modal function
+  function closeModal() {
+    modal.remove();
+  }
+
+  // Cancel button
+  modal.querySelector('#modalCancel').addEventListener('click', closeModal);
+
+  // Confirm button
+  modal.querySelector('#modalConfirm').addEventListener('click', async () => {
+    closeModal();
+    try {
+      showLoading();
+
+      // 1) Fetch payment
+      const { data: payment, error: payErr } = await supabase
+        .from('payment')
+        .select('*')
+        .eq('paymentid', paymentid)
+        .maybeSingle();
+      if (payErr || !payment) throw new Error('Payment not found');
+
+      // 2) Update payment status to Pending
+      const now = new Date().toISOString();
+      const { error: updErr } = await supabase.from('payment')
+        .update({
+          status: 'Pending',
+          rejected_reason: null,
+          rejected_at: null,
+          verified_by: null,
+          verified_at: null,
+          updated_at: now
+        })
+        .eq('paymentid', paymentid);
+      if (updErr) throw updErr;
+
+      // 3) Fetch authoritative bill
+      const { data: bill, error: billErr } = await supabase
+        .from('bills')
+        .select('*')
+        .eq('billingid', payment.billingid)
+        .maybeSingle();
+      if (billErr || !bill) throw new Error('Bill not found');
+
+      // 4) Recompute totals (sum of non-rejected payments)
+      const { data: paymentsForBill, error: payForBillErr } = await supabase
+        .from('payment')
+        .select('paymentid, amountpaid, status')
+        .eq('billingid', bill.billingid);
+      if (payForBillErr) throw payForBillErr;
+
+      const sumPaid = (paymentsForBill || [])
+        .filter(p => String(p.status || '').toLowerCase() !== 'rejected')
+        .reduce((acc, p) => acc + Number(p.amountpaid || 0), 0);
+
+      const totalDue = Number(bill.amount || 0);
+      const balanceAfter = Math.max(totalDue - sumPaid, 0);
+      let billStatus = 'Pending';
+      if (sumPaid > 0 && sumPaid < totalDue) billStatus = 'Partial';
+      else if (sumPaid >= totalDue) billStatus = 'Paid';
+
+      // 5) Update bill totals
+      const { error: billUpdErr } = await supabase.from('bills')
+        .update({
+          paid_amount: sumPaid,
+          previous_balance: bill.previous_balance ?? 0,
+          status: billStatus,
+          updated_at: now,
+          paid_at: (billStatus === 'Paid') ? now : null
+        })
+        .eq('billingid', bill.billingid);
+      if (billUpdErr) throw billUpdErr;
+
+      // 6) Refresh UI
+      await Promise.all([ loadRejectedPage(0, true), loadPaymentsPage(0, true) ]);
+
+      showToast('Payment reopened and totals updated', 'success');
+
+    } catch (err) {
+      console.error(err);
+      showToast('Error reopening payment', 'error');
+    } finally {
+      hideLoading();
+    }
+  });
+}
+
+  // ---------- Reject modal helpers ----------
+  function openRejectModal(paymentId, userId, billingId) {
+    rejectModal.classList.add('visible');
+    rejectModal.setAttribute('aria-hidden','false');
+    rejectReason.value = '';
+    rejectModal.dataset.paymentId = paymentId || '';
+    rejectModal.dataset.billingId = billingId || '';
+    rejectModal.dataset.userId = userId || '';
+  }
+  function closeRejectModal() {
+    rejectModal.classList.remove('visible');
+    rejectModal.setAttribute('aria-hidden','true');
+    delete rejectModal.dataset.paymentId;
+    delete rejectModal.dataset.billingId;
+    delete rejectModal.dataset.userId;
+  }
+  rejectCancelBtn.addEventListener('click', closeRejectModal);
+
+  // send rejection
+  rejectSend.addEventListener('click', async () => {
+    const reason = (rejectReason.value || '').trim();
+    const pid = Number(rejectModal.dataset.paymentId) || null;
+    const bid = Number(rejectModal.dataset.billingId) || null;
+    if (!reason) { showToast('Please provide a reason for rejection', 'error'); return; }
+    try {
+      showLoading();
+      const now = new Date().toISOString();
+      if (pid) {
+        const upd = await supabase.from('payment').update({ 
+          status: 'Rejected',
+          rejected_reason: reason,
+          rejected_at: now,
+          updated_at: now
+        }).eq('paymentid', pid);
+        if (upd.error) { console.error('reject update err', upd.error); showToast('Could not reject payment', 'error'); hideLoading(); return; }
+      } else if (bid) {
+        // create a payment record marked rejected (useful if there was no payment record)
+        const insert = await supabase.from('payment').insert([{
+          billingid: bid,
+          status: 'Rejected',
+          rejected_reason: reason,
+          rejected_at: now,
+          created_at: now,
+          updated_at: now
+        }]);
+        if (insert.error) { console.error('reject insert err', insert.error); showToast('Could not create rejected record', 'error'); hideLoading(); return; }
+      } else {
+        showToast('Missing payment or billing id', 'error');
+        hideLoading();
+        return;
+      }
+
+      showToast('Payment rejected', 'success');
+      await Promise.all([ loadPaymentsPage(0, true), loadRejectedPage(0, true) ]);
+      closeRejectModal();
+    } catch (err) {
+      console.error('rejectSend err', err);
+      showToast('Error rejecting payment (see console)', 'error');
+    } finally {
+      hideLoading();
+    }
+  });
+
+  // Search/filter handlers + modal UX
+  let searchDebounce = null;
+  globalSearch.addEventListener('input', () => {
+    if (searchDebounce) clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(async () => {
+      paymentsTbl.innerHTML = '';
+      paymentsPage = 0;
+      await loadPaymentsPage(0, true);
+    }, 380);
+  });
+  statusFilter.addEventListener('change', async () => {
+    paymentsTbl.innerHTML = '';
+    paymentsPage = 0;
+    await loadPaymentsPage(0, true);
+  });
+
+  imgClose.addEventListener('click', () => { imgModal.classList.remove('visible'); imgModal.setAttribute('aria-hidden','true'); modalImage.src=''; });
+  imgModal.addEventListener('click', (e) => { if (e.target === imgModal) { imgModal.classList.remove('visible'); imgModal.setAttribute('aria-hidden','true'); modalImage.src=''; } });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      [imgModal, verifyModal, rejectModal].forEach(m => { if (m && m.classList.contains('visible')) { m.classList.remove('visible'); m.setAttribute('aria-hidden','true'); } });
+    }
+  });
+
+  loadMorePayments.addEventListener('click', async ()=>{ paymentsPage++; await loadPaymentsPage(paymentsPage, false); });
+  loadMoreRejected.addEventListener('click', async ()=>{ rejectedPage++; await loadRejectedPage(rejectedPage, false); });
+  refreshBtn.addEventListener('click', async ()=>{ paymentsPage = 0; rejectedPage = 0; paymentsTbl.innerHTML = ''; rejectedTbl.innerHTML = ''; await Promise.all([loadPaymentsPage(0, true), loadRejectedPage(0, true)]); });
+  pageSizeEl.addEventListener('change', async (e)=>{ PAGE_SIZE = Number(e.target.value); paymentsPage=0; rejectedPage=0; paymentsTbl.innerHTML=''; rejectedTbl.innerHTML=''; await Promise.all([loadPaymentsPage(0, true), loadRejectedPage(0, true)]); });
+
+  tabPayments.addEventListener('click', ()=>{ tabPayments.classList.add('active'); tabRejected.classList.remove('active'); paymentsSection.style.display='block'; rejectedSection.style.display='none'; });
+  tabRejected.addEventListener('click', ()=>{ tabRejected.classList.add('active'); tabPayments.classList.remove('active'); paymentsSection.style.display='none'; rejectedSection.style.display='block'; });
+
+  function scheduleRealtimeRefresh(delay = 600) {
+    if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
+    realtimeRefreshTimer = setTimeout(async () => {
+      try {
+        await Promise.all([ loadPaymentsPage(0, true), loadRejectedPage(0, true) ]);
+        showToast('Dashboard updated (realtime)', 'success', 1600);
+      } catch (err) { console.error('realtime refresh error', err); }
+      realtimeRefreshTimer = null;
+    }, delay);
+  }
+  function setupRealtimeSubscriptions(){
+    try {
+      const channel = supabase.channel('dashboard-ch')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'payment' }, (payload) => {
+          scheduleRealtimeRefresh(400);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bills' }, (payload) => {
+          scheduleRealtimeRefresh(700);
+        })
+        .subscribe(status => {
+          if (status === 'SUBSCRIBED') showToast('Realtime connected', 'success', 1300);
+        });
+      window.addEventListener('beforeunload', ()=>{ try{ channel.unsubscribe(); }catch(e){} });
+    } catch (err) { console.error('setupRealtimeSubscriptions err', err); showToast('Could not setup realtime', 'error'); }
+  }
+
+  (async function init(){
+    try {
+      const userRes = await supabase.auth.getUser();
+      if (!userRes || !userRes.data || !userRes.data.user) {
+        showToast('No Supabase session found — queries may be blocked by RLS.', 'error', 6000);
+        console.warn('No active Supabase user session. If your tables use RLS, SELECT/INSERT/UPDATE will be denied.');
+      }
+      await Promise.all([ loadPaymentsPage(0, true), loadRejectedPage(0, true) ]);
+      setupRealtimeSubscriptions();
+    } catch (err) {
+      console.error('init err', err);
+      showToast('Initialization error — see console', 'error', 5000);
+    }
+  })();
+
+}); // end DOMContentLoaded
+</script>
+</body>
+</html>

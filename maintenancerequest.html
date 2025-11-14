@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Maintenance Requests — Tumauini Water District</title>
+
+<!-- Bootstrap & Icons -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<link rel="stylesheet" href="maintenance.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" role="navigation" aria-label="Main sidebar">
+    <div class="brand">💧 Tumauini Water District</div>
+    <nav class="nav">
+      <a id="linkDashboard" href="MainDashboard.html"><i class="bi bi-speedometer2"></i> Dashboard</a>
+      <a id="linkAddUser" href="useradd.html"><i class="bi bi-person-plus"></i> Add User</a>
+      <a id="linkMaintenanceRequests" href="maintenancerequest.html" class="active"><i class="bi bi-tools"></i> Maintenance Requests</a>
+      <a id="linkUserManagement" href="adminpanel.html"><i class="bi bi-people"></i> User Management</a>
+      <a id="linkUserLogs" href="recentlogs.html"><i class="bi bi-journal-text"></i> User Logs</a>
+      <a id="linkReportGeneration" href="reportGeneration.html"><i class="bi bi-file-earmark-bar-graph"></i> Report Generation</a>
+      <a id="linkLogout" href="#" onclick="logoutUser()"><i class="bi bi-box-arrow-right"></i> Logout</a>
+    </nav>
+    <div class="sidebar-footer">
+      <small>Signed in as:</small>
+      <div id="staffName" style="font-weight:600;margin-top:6px;">—</div>
+    </div>
+  </aside>
+
+  <main class="content" role="main">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+      <h1>Maintenance Requests</h1>
+      <div style="color:var(--muted);font-size:14px">Monitor and manage incoming requests</div>
+    </div>
+
+    <div class="controls-row">
+      <div class="controls-left">
+        <div class="search-wrap">
+          <i class="bi bi-search search-icon"></i>
+          <input id="searchInput" type="text" placeholder="Search by user, title, description..." style="width:360px;border:none;box-shadow:none" />
+        </div>
+
+        <select id="statusFilter" style="width:160px">
+          <option value="">All Statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="Accepted">Accepted</option>
+          <option value="Completed">Completed</option>
+        </select>
+
+        <select id="sortSelect" style="width:180px">
+          <option value="created_desc">Newest first</option>
+          <option value="created_asc">Oldest first</option>
+          <option value="status_asc">Status A→Z</option>
+          <option value="status_desc">Status Z→A</option>
+        </select>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:12px">
+        <button id="refreshBtn" class="btn btn-outline-primary">Refresh</button>
+        <div class="small text-muted">Page size</div>
+        <select id="pageSize" style="width:88px">
+          <option value="10">10</option>
+          <option value="25" selected>25</option>
+          <option value="50">50</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-wrap" aria-live="polite">
+      <table class="table table-hover table-bordered mb-0">
+        <thead>
+          <tr>
+            <th style="width:6%;">ID</th>
+            <th style="width:16%;">User</th>
+            <th style="width:10%;">Meter ID</th>
+            <th style="width:18%;">Title</th>
+            <th style="width:22%;">Description</th>
+            <th style="width:8%;">Status</th>
+            <th style="width:10%;">Created At</th>
+            <th style="width:10%;">Updated At</th>
+            <th style="width:10%;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="requestsTbl">
+          <!-- filled by JS -->
+        </tbody>
+      </table>
+
+      <div class="d-flex justify-content-between align-items-center mt-3">
+        <div id="countInfo" class="small text-muted">Showing 0 of 0</div>
+        <div class="d-flex gap-2 align-items-center">
+          <button id="prevBtn" class="btn btn-outline-secondary btn-sm">Previous</button>
+          <span id="pageInfo" class="small align-middle">Page 1 of 1</span>
+          <button id="nextBtn" class="btn btn-outline-secondary btn-sm">Next</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Modal (X only) -->
+<div id="requestModal" class="modal-backdrop" aria-hidden="true" role="dialog" aria-labelledby="modalTitle">
+  <div class="modal-card" role="document">
+    <button id="closeTop" class="btn-close-top" title="Close">×</button>
+    <h5 id="modalTitle">Request</h5>
+
+    <dl>
+      <dt>User</dt><dd id="modalUser">—</dd>
+      <dt>Meter ID</dt><dd id="modalMeter">—</dd>
+      <dt>Assigned To</dt><dd id="modalAssigned">—</dd>
+      <dt>Status</dt><dd id="modalStatus" class="status-badge">—</dd>
+      <dt>Created</dt><dd id="modalCreated">—</dd>
+      <dt>Updated</dt><dd id="modalUpdated">—</dd>
+    </dl>
+
+    <div>
+      <strong>Description</strong>
+      <p id="modalDescription" class="modal-description">—</p>
+    </div>
+  </div>
+</div>
+
+<!-- Loading overlay -->
+<div id="overlayLoading" class="overlay-loading" aria-hidden="true" style="display:none;position:fixed;inset:0;align-items:center;justify-content:center;z-index:2000;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(3,12,15,0.25))">
+  <div class="spinner-border" role="status" aria-hidden="true"></div>
+</div>
+
+<!-- Supabase (optional) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+/* Full script: modal uses top-right X only; table headers rounded, data cells flat */
+document.addEventListener('DOMContentLoaded', () => {
+  // DOM refs
+  const requestsTbl = document.getElementById('requestsTbl');
+  const overlay = document.getElementById('overlayLoading');
+  const searchInput = document.getElementById('searchInput');
+  const statusFilter = document.getElementById('statusFilter');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const pageInfo = document.getElementById('pageInfo');
+  const pageSizeSel = document.getElementById('pageSize');
+  const countInfo = document.getElementById('countInfo');
+  const sortSelect = document.getElementById('sortSelect');
+
+  // modal refs
+  const modalBackdrop = document.getElementById('requestModal');
+  const closeTop = document.getElementById('closeTop');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalUser = document.getElementById('modalUser');
+  const modalMeter = document.getElementById('modalMeter');
+  const modalAssigned = document.getElementById('modalAssigned');
+  const modalStatus = document.getElementById('modalStatus');
+  const modalCreated = document.getElementById('modalCreated');
+  const modalUpdated = document.getElementById('modalUpdated');
+  const modalDescription = document.getElementById('modalDescription');
+
+  const staffNameEl = document.getElementById('staffName');
+  const linkEls = {
+    dashboard: document.getElementById('linkDashboard'),
+    addUser: document.getElementById('linkAddUser'),
+    maintenance: document.getElementById('linkMaintenanceRequests'),
+    userMgmt: document.getElementById('linkUserManagement'),
+    userLogs: document.getElementById('linkUserLogs'),
+    reports: document.getElementById('linkReportGeneration'),
+    logout: document.getElementById('linkLogout')
+  };
+
+  // state
+  let currentPage = 0;
+  let pageSize = Number(pageSizeSel.value || 25);
+  let total = 0;
+  let lastFetched = [];
+  let customersById = {};      // customerstbl.id -> row
+  let customersByMeter = {};   // customerstbl.meterid -> row
+  let staffName = localStorage.getItem('fullname') || '—';
+  let role = (localStorage.getItem('role') || '').toLowerCase() || '';
+
+  staffNameEl.textContent = staffName;
+
+  // Supabase config (optional) - replace with your values if you want live data
+  const SUPABASE_URL = "https://qwimidecugbefevoriry.supabase.co";
+  const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3aW1pZGVjdWdiZWZldm9yaXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg4NTEyMDMsImV4cCI6MjA3NDQyNzIwM30.4KetMiKbB5n5ZJRFCEA-uZimNlL8uqoOt6d43Jc1kIc";
+  let supabase = null;
+  if (window.supabase && SUPABASE_URL && SUPABASE_KEY) {
+    try { supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); }
+    catch (e) { console.warn('supabase init error', e); supabase = null; }
+  }
+
+  // utility
+  const showLoading = () => { overlay.style.display = 'flex'; overlay.setAttribute('aria-hidden','false'); };
+  const hideLoading = () => { overlay.style.display = 'none'; overlay.setAttribute('aria-hidden','true'); };
+  const esc = s => String(s ?? '—');
+  const fmt = d => d ? new Date(d).toLocaleString() : '—';
+
+  // role visibility
+  (function applyRoleVisibility(){
+    const r = role;
+    if (r === 'officestaff' || r === 'office_staff' || r === 'office-staff') {
+      Object.values(linkEls).forEach(el => el && (el.style.display = 'none'));
+      linkEls.dashboard && (linkEls.dashboard.style.display = 'flex');
+      linkEls.addUser && (linkEls.addUser.style.display = 'flex');
+      linkEls.maintenance && (linkEls.maintenance.style.display = 'flex');
+      linkEls.logout && (linkEls.logout.style.display = 'flex');
+    } else if (r === 'admin') {
+      Object.values(linkEls).forEach(el => el && (el.style.display = 'flex'));
+    } else {
+      Object.values(linkEls).forEach(el => el && (el.style.display = 'none'));
+      linkEls.dashboard && (linkEls.dashboard.style.display = 'flex');
+      linkEls.logout && (linkEls.logout.style.display = 'flex');
+    }
+  })();
+
+  // mock fallback
+  const mockData = [
+    { id: 1, user_id: 'u001', meter_id: 12345, assigned_to: null, title:'Leaking Pipe', description:'Kitchen pipe leaking under sink. Needs clamp and maybe new seal.', status:'Pending', created_at:'2025-11-13T08:00:00Z', updated_at:'2025-11-13T08:00:00Z' },
+    { id: 2, user_id: 'u002', meter_id: 12346, assigned_to: null, title:'Broken Meter', description:'Meter display not turning on', status:'Accepted', created_at:'2025-11-12T09:30:00Z', updated_at:'2025-11-12T12:00:00Z' },
+    { id: 3, user_id: 'u003', meter_id: 12347, assigned_to: null, title:'Water Cut', description:'No water supply since morning', status:'Completed', created_at:'2025-11-10T06:15:00Z', updated_at:'2025-11-11T11:22:00Z' }
+  ];
+
+  // fetch helper: request rows + resolve related customers
+  async function fetchRequests(page = 0) {
+    showLoading();
+    pageSize = Number(pageSizeSel.value || pageSize);
+    currentPage = page;
+
+    try {
+      if (!supabase) throw new Error('no supabase client - using mock');
+      const start = page * pageSize;
+      const end = start + pageSize - 1;
+
+      const { data, error, count } = await supabase
+        .from('maintenance_requests')
+        .select('id,user_id,meter_id,assigned_to,title,description,status,created_at,updated_at', { count:'exact' })
+        .order('created_at', { ascending: false })
+        .range(start, end);
+
+      if (error) throw error;
+      const rows = data || [];
+
+      const userIds = rows.map(r => r.user_id).filter(Boolean);
+      const assignedIds = rows.map(r => r.assigned_to).filter(Boolean);
+      const meterIds = rows.map(r => r.meter_id).filter(Boolean);
+
+      customersById = {}; customersByMeter = {};
+      if ((userIds.length || assignedIds.length) && supabase) {
+        const ids = Array.from(new Set([...userIds, ...assignedIds]));
+        try {
+          const { data: custById } = await supabase.from('customerstbl').select('id,fullname,meterid').in('id', ids);
+          (custById || []).forEach(c => customersById[c.id] = c);
+        } catch(e){ console.warn('customersById lookup failed', e); }
+      }
+      if (meterIds.length && supabase) {
+        const uniqueMeterIds = Array.from(new Set(meterIds));
+        try {
+          const { data: custByMeter } = await supabase.from('customerstbl').select('id,fullname,meterid').in('meterid', uniqueMeterIds);
+          (custByMeter || []).forEach(c => customersByMeter[c.meterid] = c);
+        } catch(e){ console.warn('customersByMeter lookup failed', e); }
+      }
+
+      lastFetched = rows.map(r => ({
+        ...r,
+        user_fullname: (customersById[r.user_id] && customersById[r.user_id].fullname) || r.user_id || '—',
+        assigned_fullname: (customersById[r.assigned_to] && customersById[r.assigned_to].fullname) || r.assigned_to || '—',
+        meter_display: r.meter_id || (customersByMeter[r.meter_id] && customersByMeter[r.meter_id].meterid) || '—'
+      }));
+
+      total = count || lastFetched.length;
+    } catch (err) {
+      console.warn('fetchRequests fallback to mock:', err.message || err);
+      lastFetched = mockData.map(r => ({ ...r, user_fullname: r.user_id, assigned_fullname: r.assigned_to || '—', meter_display: r.meter_id }));
+      total = lastFetched.length;
+    } finally {
+      hideLoading();
+      applyFiltersAndRender(currentPage);
+    }
+  }
+
+  // render table rows
+  function renderTable(rows) {
+    if (!requestsTbl) return;
+    if (!rows || rows.length === 0) {
+      requestsTbl.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-4">No maintenance requests found.</td></tr>`;
+      countInfo.textContent = `Showing 0 of ${total}`;
+      return;
+    }
+
+    requestsTbl.innerHTML = rows.map(r => `
+      <tr class="${esc(r.status)}">
+        <td>${esc(r.id)}</td>
+        <td>${esc(r.user_fullname || r.user_id)}</td>
+        <td>${esc(r.meter_display)}</td>
+        <td title="${esc(r.title)}">${esc(r.title)}</td>
+        <td style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.description)}">${esc(r.description)}</td>
+        <td><span class="status-badge status-${String(r.status || '').replace(/\s+/g,'')}">${esc(r.status)}</span></td>
+        <td>${fmt(r.created_at)}</td>
+        <td>${fmt(r.updated_at)}</td>
+        <td style="text-align:center">
+          <button class="btn btn-primary btn-sm btn-view" data-id="${r.id}" title="View"><i class="bi bi-eye"></i></button>
+        </td>
+      </tr>
+    `).join('');
+
+    // attach handlers
+    document.querySelectorAll('.btn-view').forEach(b => {
+      b.addEventListener('click', () => {
+        const id = b.getAttribute('data-id');
+        const req = lastFetched.find(x => String(x.id) === String(id));
+        if (req) openModal(req);
+      });
+    });
+
+    countInfo.textContent = `Showing ${rows.length} of ${total}`;
+    updatePager();
+  }
+
+  function updatePager() {
+    const totalPages = Math.max(1, Math.ceil((total || 0) / pageSize));
+    pageInfo.textContent = `Page ${currentPage + 1} of ${totalPages}`;
+    prevBtn.disabled = currentPage <= 0;
+    nextBtn.disabled = (currentPage + 1) >= totalPages;
+  }
+
+  // filter+sort locally
+  function applyFiltersAndRender(page = 0) {
+    page = page || 0;
+    currentPage = page;
+    let rows = (lastFetched || []).slice();
+    const q = (searchInput.value || '').trim().toLowerCase();
+    const st = statusFilter.value;
+
+    if (q) {
+      rows = rows.filter(r =>
+        (r.title||'').toLowerCase().includes(q) ||
+        (r.description||'').toLowerCase().includes(q) ||
+        (String(r.user_fullname||'')).toLowerCase().includes(q) ||
+        (String(r.meter_display||'')).toLowerCase().includes(q)
+      );
+    }
+    if (st) rows = rows.filter(r => String(r.status||'') === st);
+
+    const sort = sortSelect.value || 'created_desc';
+    if (sort === 'created_desc') rows.sort((a,b)=> new Date(b.created_at) - new Date(a.created_at));
+    else if (sort === 'created_asc') rows.sort((a,b)=> new Date(a.created_at) - new Date(b.created_at));
+    else if (sort === 'status_asc') rows.sort((a,b)=> String(a.status||'').localeCompare(String(b.status||'')));
+    else if (sort === 'status_desc') rows.sort((a,b)=> String(b.status||'').localeCompare(String(a.status||'')));
+
+    renderTable(rows);
+  }
+
+  // modal open/close (only top X)
+  function openModal(req) {
+    modalTitle.textContent = esc(req.title || `Request #${req.id}`);
+    modalUser.textContent = esc(req.user_fullname || req.user_id || '—');
+    modalMeter.textContent = esc(req.meter_display || req.meter_id || '—');
+    modalAssigned.textContent = esc(req.assigned_fullname || req.assigned_to || '—');
+
+    modalStatus.textContent = esc(req.status || '—');
+    const cleanStatus = String(req.status || '').replace(/\s+/g,'');
+    modalStatus.className = 'status-badge status-' + cleanStatus;
+
+    modalCreated.textContent = fmt(req.created_at);
+    modalUpdated.textContent = fmt(req.updated_at);
+    modalDescription.textContent = esc(req.description || '—');
+
+    modalBackdrop.setAttribute('aria-hidden','false');
+    document.body.style.overflow = 'hidden';
+  }
+  function closeModal() {
+    modalBackdrop.setAttribute('aria-hidden','true');
+    document.body.style.overflow = '';
+  }
+
+  // events
+  refreshBtn && refreshBtn.addEventListener('click', ()=> fetchRequests(0));
+  searchInput && searchInput.addEventListener('input', ()=> applyFiltersAndRender(0));
+  statusFilter && statusFilter.addEventListener('change', ()=> applyFiltersAndRender(0));
+  sortSelect && sortSelect.addEventListener('change', ()=> applyFiltersAndRender(0));
+  pageSizeSel && pageSizeSel.addEventListener('change', ()=> { pageSize = Number(pageSizeSel.value); fetchRequests(0); });
+  prevBtn && prevBtn.addEventListener('click', ()=> { if (currentPage>0) fetchRequests(currentPage-1); });
+  nextBtn && nextBtn.addEventListener('click', ()=> { const totalPages = Math.max(1, Math.ceil((total||0)/pageSize)); if ((currentPage+1) < totalPages) fetchRequests(currentPage+1); });
+
+  closeTop && closeTop.addEventListener('click', closeModal);
+
+  // close modal on backdrop click (but not when clicking inside modal)
+  modalBackdrop && modalBackdrop.addEventListener('click', (e) => {
+    if (e.target === modalBackdrop) closeModal();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+  // logout helper
+  window.logoutUser = function() {
+    try { if (supabase && supabase.auth && supabase.auth.signOut) supabase.auth.signOut(); } catch(e){}
+    localStorage.removeItem('fullname'); localStorage.removeItem('role');
+    window.location.href = 'index.html';
+  };
+
+  // initial load
+  (async function init(){
+    await fetchRequests(0);
+  })();
+});
+</script>
+</body>
+</html>

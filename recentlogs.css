@@ -1,0 +1,227 @@
+:root{
+  --deep-blue: #08324a;
+  --teal: #0ea5a4;
+  --light-teal: #3ecac1;
+  --aqua-bg: #e6f7f6;
+  --panel-bg: linear-gradient(180deg, #e4f5f5, #d5f0ee);
+  --coral: #ff7a59;
+  --muted: #4a6265;
+  --radius: 12px;
+  --shadow: 0 8px 24px rgba(6,50,60,0.1);
+  --transition: 0.25s cubic-bezier(.2,.9,.3,1);
+  --font: "Inter", "Segoe UI", Roboto, sans-serif;
+}
+
+/* ---------- BASE ---------- */
+* { box-sizing: border-box; }
+html, body {
+  height: 100%;
+  margin: 0;
+  font-family: var(--font);
+  background: var(--panel-bg);
+  color: #052830;
+}
+
+/* ---------- APP ---------- */
+.app { display: flex; height: 100vh; overflow: hidden; }
+
+/* ---------- KEEP SIDEBAR UNCHANGED ---------- */
+
+/* ---------- SIDEBAR (unchanged) ---------- */
+.sidebar {
+  width: 260px;
+  background: linear-gradient(180deg, #084a58, #0a3c52);
+  color: #eaffff;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255,255,255,0.1);
+  box-shadow: 6px 0 25px rgba(3,18,24,0.12);
+  height: 100vh;
+  position: sticky;
+  top: 0;
+}
+.sidebar .brand {
+  font-weight: 800;
+  font-size: 20px;
+  text-align: center;
+  color: #fefefe;
+  padding: 10px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  margin-bottom: 18px;
+}
+.sidebar .nav { display: flex; flex-direction: column; gap: 10px; }
+.sidebar .nav a {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px; border-radius: 10px;
+  color: rgba(235,249,249,0.95); text-decoration: none;
+  font-weight: 600; font-size: 15px; transition: 0.3s;
+}
+.sidebar .nav a:hover { background: rgba(14,165,164,0.15); transform: translateX(4px); }
+.sidebar .nav a.active {
+  background: rgba(255,122,89,0.12); color: #fff; font-weight: 700;
+  box-shadow: inset 4px 0 0 0 #ff7a59, 0 0 10px rgba(255,122,89,0.2);
+}
+.sidebar-footer {
+  margin-top: auto; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.85); text-align: center; font-size: 14px;
+}
+
+/* ---------- SECTION CARD ---------- */
+.section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.88), rgba(235,252,250,0.9));
+  color: #042026;
+  border-radius: var(--radius);
+  padding: 18px 22px;
+  box-shadow: var(--shadow);
+  border: 1px solid rgba(6,50,60,0.08);
+  backdrop-filter: blur(6px);
+  margin: 20px;
+  overflow: hidden;
+}
+
+.section h5 {
+  margin: 0;
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--deep-blue);
+  letter-spacing: 0.3px;
+}
+
+/* ---------- TABLE CONTAINER ---------- */
+.table-responsive {
+  flex: 1;
+  overflow-y: auto;
+  max-height: calc(100vh - 180px);
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 10px;
+  font-size: 14px;
+  color: #052830;
+}
+
+/* ---------- HEADER ---------- */
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: linear-gradient(90deg, #0ea5a4, #3ecac1);
+  color: white;
+  font-weight: 700;
+  padding: 12px 14px;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+/* ---------- BODY ---------- */
+.table tbody td {
+  padding: 12px 14px;
+  background: rgba(255,255,255,0.7);
+  border-radius: 8px;
+  border: 1px solid rgba(14,165,164,0.15);
+  color: #043b3e;
+  transition: background var(--transition), transform var(--transition);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Hover effect */
+.table tbody tr:hover td {
+  background: linear-gradient(180deg, #d9f7f5, #ccf2f0);
+  transform: translateY(-2px);
+  box-shadow: 0 3px 10px rgba(14,165,164,0.15);
+}
+
+/* ---------- ROLE BADGES ---------- */
+.role-badge {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.role-admin {
+  background: rgba(255,122,89,0.15);
+  color: var(--coral);
+  border: 1px solid rgba(255,122,89,0.3);
+}
+.role-staff {
+  background: rgba(14,165,164,0.15);
+  color: var(--teal);
+  border: 1px solid rgba(14,165,164,0.25);
+}
+.role-customer {
+  background: rgba(62,202,193,0.1);
+  color: var(--light-teal);
+  border: 1px solid rgba(62,202,193,0.2);
+}
+
+/* ---------- SCROLLBAR ---------- */
+.table-responsive {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(14,165,164,0.3) rgba(240,255,255,0.6);
+}
+.table-responsive::-webkit-scrollbar {
+  height: 10px;
+  width: 10px;
+}
+.table-responsive::-webkit-scrollbar-thumb {
+  background: rgba(14,165,164,0.35);
+  border-radius: 8px;
+}
+.table-responsive::-webkit-scrollbar-track {
+  background: rgba(255,255,255,0.6);
+  border-radius: 8px;
+}
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width:920px) {
+  .section { padding: 14px; margin: 10px; }
+  .table tbody td { padding: 10px; font-size: 13px; white-space: normal; }
+  .table thead th { font-size: 12px; }
+}
+
+@media (max-width:600px) {
+  .table thead { display: none; }
+  .table tbody td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    white-space: normal;
+  }
+  .table tbody tr {
+    display: block;
+    margin-bottom: 12px;
+    background: rgba(255,255,255,0.75);
+    border-radius: 10px;
+  }
+  .table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-weight: 700;
+    color: var(--teal);
+    margin-bottom: 5px;
+  }
+}
+
+
+
+
+
+
+
+

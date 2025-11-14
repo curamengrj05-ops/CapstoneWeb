@@ -1,0 +1,73 @@
+<!-- sidebar.html -->
+<aside class="sidebar" role="navigation" aria-label="Main navigation">
+  <div class="brand">
+    💧 Tumauini Water District
+  </div>
+
+  <nav class="nav" role="menu" aria-label="Main">
+    <a href="MainDashboard.html"><i class="bi bi-speedometer2"></i> Dashboard</a>
+    <a href="useradd.html"><i class="bi bi-person-plus"></i> Add User</a>
+    <!-- Maintenance Requests -->
+    <a href="maintenancerequest.html" id="linkMaintenanceRequests"><i class="bi bi-tools"></i> Maintenance Requests</a>
+
+
+    <!-- Admin-only links -->
+    <a href="adminpanel.html" id="linkUserManagement"><i class="bi bi-people"></i> User Management</a>
+    <a href="recentLogs.html" id="linkUserLogs"><i class="bi bi-journal-text"></i> User Logs</a>
+    <a href="reportGeneration.html" id="linkReportGeneration"><i class="bi bi-file-earmark-bar-graph"></i> Report Generation</a>
+
+    <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
+  </nav>
+
+  <div class="sidebar-footer" style="margin-top:auto;">
+    <small>Signed in as:<strong id="staffName"></strong></small>
+  </div>
+</aside>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const fullname = localStorage.getItem('fullname') || 'Unknown User';
+  const role = (localStorage.getItem('role') || '').toLowerCase();
+
+  document.getElementById('staffName').textContent = fullname;
+
+    // role-based link visibility + active highlight
+  const adminLinks = ['linkUserManagement','linkUserLogs','linkReportGeneration'];
+  const maintenanceLink = document.getElementById('linkMaintenanceRequests');
+
+  // normalize role
+  const r = (role || '').trim().toLowerCase();
+
+  if (r === 'officestaff') {
+    // hide everything then show only allowed links for office staff
+    document.querySelectorAll('.nav a').forEach(a => a.style.display = 'none');
+    const showForOffice = [
+      'MainDashboard.html',
+      'useradd.html',
+      'maintenancerequest.html',
+      'logout.html'
+    ];
+    showForOffice.forEach(href => {
+      const el = document.querySelector('.nav a[href="' + href + '"]');
+      if (el) el.style.display = 'flex';
+    });
+  } else if (r === 'admin') {
+    // admin sees everything — ensure maintenance and admin links are visible
+    document.querySelectorAll('.nav a').forEach(a => a.style.display = 'flex');
+    adminLinks.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'flex'; });
+    if (maintenanceLink) maintenanceLink.style.display = 'flex';
+  } else {
+    // other roles (e.g., customer/fieldstaff): hide admin + maintenance
+    adminLinks.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+    if (maintenanceLink) maintenanceLink.style.display = 'none';
+  }
+
+  // active link highlight (robust against different filename cases)
+  const currentFile = (window.location.pathname.split('/').pop() || '').toLowerCase();
+  document.querySelectorAll('.nav a').forEach(a => {
+    const href = (a.getAttribute('href') || '').split('/').pop().toLowerCase();
+    if (href === currentFile) a.classList.add('active');
+    else a.classList.remove('active');
+  });
+
+});
+</script>

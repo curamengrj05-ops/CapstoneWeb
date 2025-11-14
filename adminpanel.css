@@ -1,0 +1,176 @@
+:root {
+  --ocean: #08324a;
+  --deep-teal: #055a66;
+  --sea: #0ea5a4;
+  --sea-2: #0b8186;
+  --foam: #eafaf8;
+  --accent: #ff7a59;
+  --radius: 14px;
+  --shadow: 0 6px 20px rgba(8, 50, 74, 0.1);
+  --font: "Inter", "Segoe UI", Roboto, sans-serif;
+}
+
+/* ---------- BASE ---------- */
+* { box-sizing: border-box; }
+html, body {
+  height: 100%;
+  margin: 0;
+  font-family: var(--font);
+  background: var(--foam);
+  color: #072026;
+}
+
+/* ---------- APP LAYOUT ---------- */
+.app { display: flex; height: 100vh; }
+
+/* ---------- SIDEBAR (unchanged) ---------- */
+.sidebar {
+  width: 260px;
+  background: linear-gradient(180deg, #084a58, #0a3c52);
+  color: #eaffff;
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255,255,255,0.1);
+  box-shadow: 6px 0 25px rgba(3,18,24,0.12);
+  height: 100vh;
+  position: sticky;
+  top: 0;
+}
+.sidebar .brand {
+  font-weight: 800;
+  font-size: 20px;
+  text-align: center;
+  color: #fefefe;
+  padding: 10px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  margin-bottom: 18px;
+}
+.sidebar .nav { display: flex; flex-direction: column; gap: 10px; }
+.sidebar .nav a {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 16px; border-radius: 10px;
+  color: rgba(235,249,249,0.95); text-decoration: none;
+  font-weight: 600; font-size: 15px; transition: 0.3s;
+}
+.sidebar .nav a:hover { background: rgba(14,165,164,0.15); transform: translateX(4px); }
+.sidebar .nav a.active {
+  background: rgba(255,122,89,0.12); color: #fff; font-weight: 700;
+  box-shadow: inset 4px 0 0 0 #ff7a59, 0 0 10px rgba(255,122,89,0.2);
+}
+.sidebar-footer {
+  margin-top: auto; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.85); text-align: center; font-size: 14px;
+}
+
+/* ---------- MAIN CONTENT ---------- */
+.main {
+  flex: 1;
+  padding: 30px 40px;
+  overflow-y: auto;
+  background: linear-gradient(180deg, rgba(255,255,255,0.96), rgba(240,251,250,0.9));
+}
+
+.header { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; }
+.header h2 { color: var(--deep-teal); font-weight:800; }
+.small-muted { font-size:13px; color:#5a6b6c; }
+
+/* ---------- SECTION to help center table ---------- */
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;   /* centers the table container horizontally */
+  gap: 16px;
+  width: 100%;
+}
+
+/* ---------- TABLE ---------- */
+.table-responsive { display: flex; justify-content: center; width: 100%; }
+
+.table {
+  width: 95%;                         /* centered by .table-responsive */
+  border-collapse: separate;
+  border-spacing: 0 12px;             /* vertical spacing between "card" rows */
+  background: transparent;
+  table-layout: fixed;
+  min-width: 720px;                   /* prevent excessive squeezing */
+}
+
+/* *** IMPORTANT: header cells are NOT rounded anymore *** */
+.table thead th {
+  background: linear-gradient(90deg, var(--sea), var(--sea-2));
+  color: #fff;
+  border: none;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  padding: 12px 14px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  border-radius: 0;                   /* <- ensure no rounding on header cells */
+}
+
+/* if thead used to apply border radii by pseudo selectors, clear them too */
+.table thead th:first-child,
+.table thead th:last-child {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-radius: 0;
+}
+
+/* body rows remain card-like and slightly rounded for readability */
+.table tbody tr {
+  background: #ffffffee;
+  box-shadow: 0 4px 16px rgba(8, 50, 74, 0.05);
+  border-radius: var(--radius);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  display: table-row;
+}
+.table tbody tr:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 20px rgba(8, 50, 74, 0.1);
+}
+
+/* individual cells: keep them visually separate but do not round the header */
+.table td {
+  padding: 14px 16px;
+  font-size: 14px;
+  color: #04333f;
+  border: none;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* first column bold */
+.table td:first-child { font-weight: 700; color: var(--deep-teal); width: 70px; }
+
+/* actions center */
+.table td:last-child { text-align: center; }
+
+/* smaller screens: allow table to scroll horizontally */
+@media (max-width: 768px) {
+  .main { padding: 20px; }
+  .table { width: 100%; min-width: 520px; }
+  .sidebar { width: 220px; }
+}
+
+/* ---------- BUTTONS ---------- */
+.btn { border-radius: 10px; font-weight: 600; transition: 0.25s ease; }
+.btn-outline-primary { border: 1px solid var(--sea-2); color: var(--sea-2); }
+.btn-outline-primary:hover { background: linear-gradient(90deg, var(--sea), var(--sea-2)); color: #fff; }
+.btn-primary { background: linear-gradient(90deg, var(--sea), var(--sea-2)); border: none; }
+.btn-danger { background: linear-gradient(90deg, #ff7a59, #ff5a3a); border: none; }
+
+/* ---------- MODALS ---------- */
+.modal-content { border-radius: 14px; border: none; box-shadow: 0 18px 60px rgba(3,18,24,0.2); }
+.modal-header { background: linear-gradient(90deg, var(--sea), var(--sea-2)); color: #fff; border-bottom: none; }
+.modal-body input, .modal-body select { border-radius: 8px; }
+
+/* accessibility focus */
+a:focus, button:focus, input:focus, select:focus {
+  outline: 3px solid rgba(14,165,164,0.12);
+  outline-offset: 2px;
+  border-radius: 6px;
+}

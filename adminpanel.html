@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Admin Panel — Tumauini Water District</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <link rel="stylesheet" href="adminpanel.css">
+</head>
+<body>
+  <div class="app">
+
+    <aside class="sidebar" aria-label="Main navigation">
+      <div class="brand">💧 Tumauini Water District</div>
+      <nav class="nav" role="menu" aria-label="Main">
+       <a href="MainDashboard.html"><i class="bi bi-speedometer2"></i> <span>Dashboard</span></a>
+       <a href="useradd.html"><i class="bi bi-person-plus"></i> <span>Add User</span></a>
+       <a href="maintenancerequest.html"><i class="bi bi-tools"></i> <span>Maintenance Requests</span></a>
+       <a href="adminpanel.html" id="linkUserManagement"><i class="bi bi-people"></i> <span>User Management</span></a>
+       <a href="recentlogs.html" id="linkUserLogs"><i class="bi bi-journal-text"></i> <span>User Logs</span></a>
+       <a href="reportGeneration.html" id="linkReportGeneration"><i class="bi bi-file-earmark-bar-graph"></i> <span>Report Generation</span></a>
+       <a href="logout.html"><i class="bi bi-box-arrow-right"></i> <span>Logout</span></a>
+      </nav>
+
+      <div class="sidebar-footer" aria-live="polite">
+        <small>Signed in as:</small>
+        <div id="sidebarSigned" class="role-pill"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="header">
+        <h2 class="m-0">⚙️User Management</h2>
+        <div class="text-end small-muted">
+          <div>Signed in as:<strong id="signedInLabel"></strong></div>
+        </div>
+      </div>
+
+      <div id="accessNotice" class=""></div>
+
+      <div class="section">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <button id="refreshBtn" class="btn btn-sm btn-outline-primary me-2"><i class="bi bi-arrow-repeat"></i> Refresh</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover table-bordered align-middle" id="userTable">
+            <thead class="table-light">
+              <tr>
+                <th style="width:6%;">ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th style="width:12%;">Role</th>
+                <th style="width:18%;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="editForm" class="needs-validation" novalidate>
+          <div class="modal-header">
+            <h5 class="modal-title">Edit User</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="editId" />
+            <div class="mb-3">
+              <label class="form-label">Full Name</label>
+              <input id="editFullname" class="form-control" required />
+              <div class="invalid-feedback">Full name is required.</div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Email</label>
+              <input id="editEmail" type="email" class="form-control" required />
+              <div class="invalid-feedback">Valid email is required.</div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Role</label>
+              <select id="editRole" class="form-select" required>
+                <option value="">Select role</option>
+                <option value="admin">Admin</option>
+                <option value="officestaff">Office Staff</option>
+                <option value="fieldstaff">Field Staff</option>
+                <option value="customer">Customer</option>
+              </select>
+              <div class="invalid-feedback">Role is required.</div>
+            </div>
+            <div id="editNote" class="small-muted">Only admins can save changes. You'll be asked to verify your admin credentials before saving.</div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button id="saveEditBtn" type="submit" class="btn btn-primary">Save changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="confirmForm" class="needs-validation" novalidate>
+          <div class="modal-header">
+            <h5 class="modal-title">Confirm Administrator Credentials</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div id="confirmHint" class="small-muted mb-2">Enter an administrator email and password to confirm the action.</div>
+
+            <div class="mb-3">
+              <label class="form-label">Admin Email</label>
+              <input id="confirmEmail" type="email" class="form-control" required />
+              <div class="invalid-feedback">Email is required.</div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Password</label>
+              <input id="confirmPassword" type="password" class="form-control" required />
+              <div class="invalid-feedback">Password is required.</div>
+            </div>
+
+            <div id="confirmError" class="text-danger small mt-1" style="display:none;"></div>
+            <div class="small-muted mt-2">This temporarily signs you in to verify credentials and then signs out automatically.</div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button id="confirmSubmitBtn" type="submit" class="btn btn-warning">Verify & Continue</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function() {
+    const SUPABASE_URL = "https://qwimidecugbefevoriry.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3aW1pZGVjdWdiZWZldm9yaXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg4NTEyMDMsImV4cCI6MjA3NDQyNzIwM30.4KetMiKbB5n5ZJRFCEA-uZimNlL8uqoOt6d43Jc1kIc";
+    const { createClient } = supabase;
+    const supabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const userTableBody = document.querySelector('#userTable tbody');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const signedInLabel = document.getElementById('signedInLabel');
+    const sidebarSigned = document.getElementById('sidebarSigned');
+    const accessNotice = document.getElementById('accessNotice');
+
+    const editModalEl = document.getElementById('editModal');
+    const editModal = new bootstrap.Modal(editModalEl, { backdrop: 'static', keyboard: false });
+    const editForm = document.getElementById('editForm');
+    const editIdEl = document.getElementById('editId');
+    const editFullnameEl = document.getElementById('editFullname');
+    const editEmailEl = document.getElementById('editEmail');
+    const editRoleEl = document.getElementById('editRole');
+
+    const confirmModalEl = document.getElementById('confirmModal');
+    const confirmModal = new bootstrap.Modal(confirmModalEl, { backdrop: 'static', keyboard: false });
+    const confirmForm = document.getElementById('confirmForm');
+    const confirmEmailEl = document.getElementById('confirmEmail');
+    const confirmPasswordEl = document.getElementById('confirmPassword');
+    const confirmError = document.getElementById('confirmError');
+    const confirmSubmitBtn = document.getElementById('confirmSubmitBtn');
+
+    const currentRole = (localStorage.getItem('role') || '').toString().trim().toLowerCase();
+    const isAdmin = currentRole === 'admin';
+    signedInLabel.textContent = currentRole.charAt(0).toUpperCase() + currentRole.slice(1); 
+    sidebarSigned.textContent = currentRole.charAt(0).toUpperCase() + currentRole.slice(1);  
+
+
+    if (!isAdmin) {
+      accessNotice.innerHTML = '<div class="alert alert-warning py-2 mb-3">You are not an admin — editing and deleting users is disabled.</div>';
+    } else {
+      accessNotice.innerHTML = '';
+    }
+
+    function escapeHtml(s='') {
+      return String(s)
+        .replaceAll('&','&amp;')
+        .replaceAll('<','&lt;')
+        .replaceAll('>','&gt;')
+        .replaceAll('"','&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function showNotice(message, type='info') {
+      accessNotice.innerHTML = `<div class="alert alert-${type} py-2">${escapeHtml(message)}</div>`;
+      setTimeout(() => {
+        if (accessNotice.innerText.trim() === message.trim()) accessNotice.innerHTML = '';
+      }, 3500);
+    }
+
+    function promptAdminVerification(prefillEmail = '') {
+      return new Promise((resolve, reject) => {
+        confirmError.style.display = 'none';
+        confirmError.textContent = '';
+        confirmForm.classList.remove('was-validated');
+        confirmEmailEl.value = prefillEmail || (localStorage.getItem('email') || localStorage.getItem('staffEmail') || '');
+        confirmPasswordEl.value = '';
+        confirmModal.show();
+
+        async function onSubmit(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          confirmForm.classList.add('was-validated');
+          if (!confirmForm.checkValidity()) return;
+
+          const email = confirmEmailEl.value.trim();
+          const password = confirmPasswordEl.value;
+
+          confirmSubmitBtn.disabled = true;
+          confirmSubmitBtn.innerHTML = 'Verifying...';
+
+          try {
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if (error || !data?.user) {
+              confirmError.style.display = 'block';
+              confirmError.textContent = error?.message || 'Verification failed';
+              confirmSubmitBtn.disabled = false;
+              confirmSubmitBtn.innerHTML = 'Verify & Continue';
+              return;
+            }
+
+            confirmModal.hide();
+            confirmForm.removeEventListener('submit', onSubmit);
+            confirmModalEl.removeEventListener('hidden.bs.modal', onHidden);
+            confirmSubmitBtn.disabled = false;
+            confirmSubmitBtn.innerHTML = 'Verify & Continue';
+
+            resolve(data); 
+          } catch (err) {
+            console.error('verification error', err);
+            confirmError.style.display = 'block';
+            confirmError.textContent = err.message || 'Verification error';
+            confirmSubmitBtn.disabled = false;
+            confirmSubmitBtn.innerHTML = 'Verify & Continue';
+          }
+        }
+
+        function onHidden() {
+          confirmForm.removeEventListener('submit', onSubmit);
+          confirmModalEl.removeEventListener('hidden.bs.modal', onHidden);
+          reject(new Error('Verification cancelled'));
+        }
+
+        confirmForm.addEventListener('submit', onSubmit);
+        confirmModalEl.addEventListener('hidden.bs.modal', onHidden);
+      });
+    }
+
+    async function loadUsers() {
+      try {
+        userTableBody.innerHTML = `<tr><td colspan="5" class="text-center py-3"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading...</td></tr>`;
+        const { data, error } = await supabaseClient
+          .from('customerstbl')
+          .select('id,fullname,email,role,meterid')
+          .order('id', { ascending: true });
+
+        if (error) throw error;
+
+        if (!data || data.length === 0) {
+          userTableBody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No users found.</td></tr>';
+          return;
+        }
+
+        userTableBody.innerHTML = data.map(u => {
+          const name = escapeHtml(u.fullname || '');
+          const email = escapeHtml(u.email || '');
+          const role = escapeHtml(u.role || 'customer');
+          const editDisabled = isAdmin ? '' : 'disabled';
+          const deleteDisabled = isAdmin ? '' : 'disabled';
+          return `
+            <tr data-id="${u.id}">
+              <td>${u.id}</td>
+              <td>${name}</td>
+              <td>${email}</td>
+              <td>${role}</td>
+              <td>
+                <button class="btn btn-sm btn-outline-warning btn-edit" data-id="${u.id}" data-email="${escapeHtml(u.email||'')}" ${editDisabled}>
+                  <i class="bi bi-pencil-square"></i> Edit
+                </button>
+                <button class="btn btn-sm btn-outline-danger btn-delete ms-2" data-id="${u.id}" data-email="${escapeHtml(u.email||'')}" ${deleteDisabled}>
+                  <i class="bi bi-trash"></i> Delete
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+      } catch (err) {
+        console.error('loadUsers error', err);
+        userTableBody.innerHTML = `<tr><td colspan="5" class="text-danger">Error loading users: ${escapeHtml(err.message || err)}</td></tr>`;
+      }
+    }
+
+    userTableBody.addEventListener('click', async (evt) => {
+      const btn = evt.target.closest('button');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const targetEmail = btn.dataset.email || '';
+      if (btn.classList.contains('btn-edit')) {
+        if (!isAdmin) { showNotice('Only admins can edit users.', 'warning'); return; }
+        await openEditModal(id);
+      } else if (btn.classList.contains('btn-delete')) {
+        if (!isAdmin) { showNotice('Only admins can delete users.', 'warning'); return; }
+        if (!confirm('Delete user locally? You will still be asked for admin credentials.')) return;
+        try {
+          await promptAdminVerification(localStorage.getItem('email') || localStorage.getItem('staffEmail') || '');
+          await handleDelete(id);
+        } catch (err) {
+          if (err.message === 'Verification cancelled') {
+            showNotice('❌ Admin verification cancelled. Action aborted.', 'warning');
+          } else {
+            showNotice('Admin verification required.', 'warning');
+          }
+        }
+      }
+    });
+
+    async function openEditModal(id) {
+      try {
+        const { data, error } = await supabaseClient
+          .from('customerstbl')
+          .select('id,fullname,email,role,meterid')
+          .eq('id', id)
+          .limit(1)
+          .maybeSingle();
+
+        if (error) throw error;
+        if (!data) { showNotice('User not found', 'warning'); return; }
+
+        editIdEl.value = data.id;
+        editFullnameEl.value = data.fullname || '';
+        editEmailEl.value = data.email || '';
+        editRoleEl.value = data.role || '';
+
+        if (!isAdmin) {
+          editFullnameEl.disabled = true;
+          editEmailEl.disabled = true;
+          editRoleEl.disabled = true;
+          document.getElementById('saveEditBtn').classList.add('disabled-btn');
+        } else {
+          editFullnameEl.disabled = false;
+          editEmailEl.disabled = false;
+          editRoleEl.disabled = false;
+          document.getElementById('saveEditBtn').classList.remove('disabled-btn');
+        }
+
+        editForm.classList.remove('was-validated');
+        editModal.show();
+      } catch (err) {
+        console.error('openEditModal error', err);
+        showNotice('Failed to load user for editing. See console.', 'danger');
+      }
+    }
+
+    editForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!editForm.checkValidity()) {
+        editForm.classList.add('was-validated');
+        return;
+      }
+      if (!isAdmin) { showNotice('Only admins can save changes.', 'warning'); return; }
+
+      const id = editIdEl.value;
+      const fullname = editFullnameEl.value.trim();
+      const email = editEmailEl.value.trim();
+      const role = editRoleEl.value.trim();
+
+      if (!id || !fullname || !email || !role) {
+        showNotice('All fields are required before saving.', 'danger');
+        return;
+      }
+
+      try {
+        await promptAdminVerification(localStorage.getItem('email') || localStorage.getItem('staffEmail') || '');
+
+        const { error } = await supabaseClient
+          .from('customerstbl')
+          .update({ fullname, email, role })
+          .eq('id', id);
+
+        if (error) throw error;
+
+        showNotice('✅ User updated successfully.', 'success');
+        editModal.hide();
+        await loadUsers();
+
+      } catch (err) {
+        if (err && err.message === 'Verification cancelled') {
+          showNotice('❌ Admin verification cancelled. Action aborted.', 'warning');
+        } else {
+          console.error('saveEdit error', err);
+          showNotice(err.message || 'Failed to update user. Admin verification required.', 'danger');
+        }
+      }
+    });
+
+    async function handleDelete(id) {
+      try {
+        const { error } = await supabaseClient
+          .from('customerstbl')
+          .delete()
+          .eq('id', id);
+
+        if (error) throw error;
+        showNotice('🗑️ User deleted successfully.', 'success');
+        await loadUsers();
+      } catch (err) {
+        console.error('deleteUser error', err);
+        showNotice('Failed to delete user. See console for details.', 'danger');
+      }
+    }
+
+    refreshBtn.addEventListener('click', async () => {
+      await loadUsers();
+      showNotice('Refreshed', 'info');
+    });
+
+    (async function init() {
+      const page = (window.location.pathname.split('/').pop() || '').toLowerCase();
+      document.querySelectorAll('.sidebar .nav a').forEach(a => {
+        const href = (a.getAttribute('href') || '').toLowerCase();
+        if (href && page && href.includes(page)) a.classList.add('active');
+      });
+      await loadUsers();
+    })();
+
+    window.supabaseClient = supabaseClient;
+    window.loadUsers = loadUsers;
+
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Add User — Tumauini Water District</title>
+
+  <!-- Bootstrap + Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+  <!-- Flatpickr (optional date picker) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+
+  <!-- Your CSS -->
+  <link rel="stylesheet" href="userAdd.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar -->
+    <div id="sidebar-placeholder"></div>
+
+    <!-- Main Content -->
+    <div class="content">
+      <h2>➕ Add New User</h2>
+
+      <div class="card p-3">
+        <!-- FORM -->
+        <form id="addCustomerForm" autocomplete="off">
+          <div class="form-group mb-3">
+            <label>Email</label>
+            <input type="email" name="email" class="form-control" placeholder="Enter email" required>
+          </div>
+
+          <div class="form-group mb-3">
+            <label>Password</label>
+            <input type="password" name="password" class="form-control" placeholder="Set login password" required>
+          </div>
+
+          <div class="form-group mb-3">
+            <label>Full Name</label>
+            <input type="text" name="fullname" class="form-control" placeholder="Enter full name" required>
+          </div>
+
+          <div class="form-group mb-3">
+            <label>Address</label>
+            <textarea name="address" class="form-control" rows="2" placeholder="Enter address" required></textarea>
+          </div>
+
+          <div class="form-group mb-3">
+            <label>Contact Number</label>
+            <input type="text" name="contactno" class="form-control" placeholder="Enter contact number" required>
+          </div>
+
+          <div class="row mb-3">
+            <div class="col-md-6">
+              <label>Gender</label>
+              <select name="gender" class="form-select" required>
+                <option value="">-- Select --</option>
+                <option>Male</option>
+                <option>Female</option>
+                <option>Other</option>
+              </select>
+            </div>
+
+            <div class="col-md-6" id="roleContainer">
+              <label>Role</label>
+              <select name="role" id="roleSelect" class="form-select" required>
+                <option value="">-- Select Role --</option>
+                <option value="admin">Admin</option>
+                <option value="staff">Staff</option>
+                <option value="customer">Customer</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Hidden by default -->
+          <div class="form-group mb-3" id="meterField" style="display:none;">
+            <label>Meter ID</label>
+            <input type="text" name="meterid" class="form-control" placeholder="Enter customer's Meter ID">
+          </div>
+
+          <div class="row mb-3">
+            <div class="col-md-3">
+              <label>Age</label>
+              <input type="number" name="age" class="form-control" required>
+            </div>
+
+            <div class="col-md-3">
+              <label for="date_of_birth">Date of Birth</label>
+              <div class="date-wrapper">
+                <input type="date" class="form-control" id="date_of_birth" name="date_of_birth" placeholder="YYYY-MM-DD" required>
+                <i class="bi bi-calendar3 calendar-icon"></i>
+              </div>
+            </div>
+          </div>
+        </form>
+
+        <!-- BUTTONS (outside the form so they don’t move) -->
+        <div class="form-actions mt-3">
+          <button type="submit" form="addCustomerForm" class="btn btn-primary">Save</button>
+          <a href="MainDashboard.html" class="btn btn-secondary">Cancel</a>
+        </div>
+
+        <div id="message" class="mt-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JS: Toggle Meter ID visibility -->
+  <script>
+    const roleSelect = document.getElementById('roleSelect');
+    const meterField = document.getElementById('meterField');
+
+    roleSelect.addEventListener('change', () => {
+      if (roleSelect.value === 'customer') {
+        meterField.style.display = 'block';
+      } else {
+        meterField.style.display = 'none';
+      }
+    });
+  </script>
+
+  <!-- Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+  <script>
+  (async function() {
+    // ---------- CONFIG ----------
+    const SIDEBAR_PATH = 'sidebar.html';
+    const UNAUTHORIZED_REDIRECT = 'MainDashboard.html';
+    const accessMap = {
+      'MainDashboard.html': ['admin','officestaff'],
+      'useradd.html': ['admin','officestaff'],
+      'maintenancerequest.html': ['admin','officestaff'],
+      'userManagement.html': ['admin'],
+      'userLogs.html': ['admin'],
+      'reportGeneration.html': ['admin'],
+      'logout.html': ['admin','officestaff']
+    };
+
+    const roleLabelMap = {
+      admin: 'Administrator',
+      officestaff: 'Office Staff',
+    };
+
+    const SUPABASE_URL = "https://qwimidecugbefevoriry.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3aW1pZGVjdWdiZWZldm9yaXJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTg4NTEyMDMsImV4cCI6MjA3NDQyNzIwM30.4KetMiKbB5n5ZJRFCEA-uZimNlL8uqoOt6d43Jc1kIc";
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    // ---------- HELPERS ----------
+    const getCurrentPage = () => {
+      const p = window.location.pathname.split('/').pop();
+      return p || 'MainDashboard.html';
+    };
+
+    // Insert sidebar: try fetch but fallback to built-in html if fails
+    async function loadSidebar() {
+      const placeholder = document.getElementById('sidebar-placeholder');
+      if (!placeholder) return;
+      try {
+        const resp = await fetch(SIDEBAR_PATH);
+        if (!resp.ok) throw new Error('Failed to fetch sidebar (status ' + resp.status + ')');
+        const html = await resp.text();
+        placeholder.innerHTML = html;
+      } catch (err) {
+        console.warn('Sidebar fetch failed; using fallback sidebar markup.', err);
+        // fallback inline sidebar markup (same structure as your original)
+        placeholder.innerHTML = `
+          <aside class="sidebar" role="navigation" aria-label="Main navigation">
+            <div class="brand">💧 Tumauini Water District</div>
+            <nav class="nav" role="menu" aria-label="Main">
+              <a href="MainDashboard.html"><i class="bi bi-speedometer2"></i> Dashboard</a>
+              <a href="useradd.html"><i class="bi bi-person-plus"></i> Add User</a>
+              <a href="maintenancerequest.html"><i class="bi bi-tools"></i> <span>Maintenance Requests</span></a>
+              <a href="adminpanel.html" id="linkUserManagement"><i class="bi bi-people"></i> User Management</a>
+              <a href="recentLogs.html" id="linkUserLogs"><i class="bi bi-journal-text"></i> User Logs</a>
+              <a href="reportGeneration.html" id="linkReportGeneration"><i class="bi bi-file-earmark-bar-graph"></i> Report Generation</a>
+              <a href="logout.html"><i class="bi bi-box-arrow-right"></i> Logout</a>
+            </nav>
+            <div class="sidebar-footer" style="margin-top:auto;">
+              <div class="signed-in-box"><small>Signed in as: <strong id="staffName"></strong></small></div>
+            </div>
+          </aside>
+        `;
+      }
+
+      // post-init: highlight current link
+      const currentPage = getCurrentPage();
+      placeholder.querySelectorAll('.nav a').forEach(link => {
+        if (link.getAttribute('href') === currentPage) link.classList.add('active');
+      });
+
+      // set signed-in text
+      const staffNameEl = placeholder.querySelector('#staffName');
+      const rawName = localStorage.getItem('staffName');
+      const rawRole = localStorage.getItem('role');
+      const storedName = (rawName && rawName.trim()) ? rawName.trim() : '';
+      const storedRole = (rawRole && String(rawRole).trim()) ? String(rawRole).trim().toLowerCase() : '';
+
+      console.log('[sidebar] storedName=', storedName, 'storedRole=', storedRole);
+
+      let display = roleLabelMap[storedRole] || 'User';
+      if (storedRole) display += '';
+      if (staffNameEl) staffNameEl.textContent = display;
+
+      // hide admin-only links if not admin
+      const adminLinksIds = ['linkUserManagement', 'linkUserLogs', 'linkReportGeneration'];
+      if (storedRole !== 'admin') {
+        adminLinksIds.forEach(id => {
+          const el = placeholder.querySelector('#' + id);
+          if (el) el.style.display = 'none';
+        });
+      }
+
+      // if officestaff, show only allowed nav items
+      if (storedRole === 'officestaff') {
+        placeholder.querySelectorAll('.nav a').forEach(a => a.style.display = 'none');
+        const showList = ['a[href="MainDashboard.html"]','a[href="useradd.html"]','a[href="maintenancerequest.html"]','a[href="logout.html"]'];
+        showList.forEach(sel => {
+          const el = placeholder.querySelector(sel);
+          if (el) el.style.display = 'flex';
+        });
+      }
+    } // loadSidebar
+
+    // ---------- RUN SIDEBAR LOAD ----------
+    await loadSidebar();
+
+    // ---------- PAGE-LEVEL ACCESS CONTROL ----------
+    const roleFromStorage = (localStorage.getItem('role') || '').toLowerCase();
+    const normalizedRole = roleFromStorage || ''; // empty if not set
+    const page = getCurrentPage();
+    const allowedRoles = accessMap[page] || [];
+    console.log('[page access] page=', page, 'allowedRoles=', allowedRoles, 'currentRole=', normalizedRole);
+
+    if (!allowedRoles.includes(normalizedRole)) {
+      if (window.location.pathname.split('/').pop() !== UNAUTHORIZED_REDIRECT) {
+        alert('You are not authorized to view this page. Redirecting to dashboard.');
+        window.location.replace(UNAUTHORIZED_REDIRECT);
+        return;
+      }
+    }
+
+    // ---------- Initialize Flatpickr (date picker) ----------
+    try {
+      flatpickr('#date_of_birth', {
+      dateFormat: 'Y-m-d',
+      allowInput: true,
+      maxDate: "today",
+    });
+
+    } catch (e) {
+      console.warn('flatpickr init error (non-fatal):', e);
+    }
+
+    // ---------- FORM + ROLE UI LOGIC ----------
+    const form = document.getElementById('addCustomerForm');
+    const message = document.getElementById('message');
+    const roleSelect = document.getElementById('roleSelect');
+    const meterField = document.getElementById('meterField');
+    const meterInput = meterField ? meterField.querySelector('input[name="meterid"]') : null;
+    const roleContainer = document.getElementById('roleContainer');
+
+    // helper to populate roles
+    function populateRoleOptions(roles = [], disable = false) {
+      if (!roleSelect) return;
+      roleSelect.innerHTML = '';
+      if (!disable && roles.length > 1) {
+        const ph = document.createElement('option');
+        ph.value = '';
+        ph.textContent = '-- Select Role --';
+        roleSelect.appendChild(ph);
+      }
+      roles.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r;
+        // display label with proper capitalization / mapping if present
+        opt.textContent = (roleLabelMap[r] || (r.charAt(0).toUpperCase() + r.slice(1)));
+        roleSelect.appendChild(opt);
+      });
+      roleSelect.disabled = !!disable;
+      if (roles.length === 1) roleSelect.value = roles[0];
+    }
+
+    // initial meter visibility
+    if (meterField) {
+      meterField.style.display = 'none';
+      if (meterInput) meterInput.disabled = true;
+    }
+
+    // UI role logic: admin vs officestaff
+    const currentUserRole = normalizedRole || ''; // '' if not set
+    if (currentUserRole === 'officestaff') {
+      if (roleContainer) roleContainer.style.display = 'block';
+      populateRoleOptions(['customer'], true); // only customer, disabled select
+      if (meterField) { meterField.style.display = 'block'; if (meterInput) meterInput.disabled = false; }
+    } else if (currentUserRole === 'admin') {
+      if (roleContainer) roleContainer.style.display = 'block';
+      populateRoleOptions(['admin','officestaff','fieldstaff','customer'], false);
+      if (meterField) { meterField.style.display = 'none'; if (meterInput) meterInput.disabled = true; }
+    } else {
+      // fallback to minimal UI
+      if (roleContainer) roleContainer.style.display = 'block';
+      populateRoleOptions(['customer'], true);
+      if (meterField) { meterField.style.display = 'block'; if (meterInput) meterInput.disabled = false; }
+    }
+
+    // when role select changes, toggle meter visibility
+    if (roleSelect) {
+      roleSelect.addEventListener('change', () => {
+        const sel = (roleSelect.value || '').toLowerCase();
+        if (sel === 'customer') {
+          if (meterField) { meterField.style.display = 'block'; if (meterInput) meterInput.disabled = false; }
+        } else {
+          if (meterField) { meterField.style.display = 'none'; if (meterInput) { meterInput.disabled = true; meterInput.value = ''; } }
+        }
+      });
+    }
+
+    // ---------- FORM SUBMIT ----------
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const data = Object.fromEntries(fd.entries());
+
+        // If current user is officestaff, force role to customer
+        if (currentUserRole === 'officestaff') {
+          data.role = 'customer';
+        } else {
+          data.role = (data.role || '').toLowerCase();
+        }
+
+        // Require meter for customer role
+        if (data.role === 'customer' && (!data.meterid || data.meterid.trim() === '')) {
+          message.textContent = '❌ Meter ID is required for customer accounts';
+          message.className = 'text-danger fw-bold';
+          return;
+        }
+
+        message.textContent = '⏳ Creating account...';
+        message.className = 'text-info fw-bold';
+
+        try {
+          // create auth user with role metadata
+          const { data: authData, error: authError } = await db.auth.signUp({
+            email: data.email,
+            password: data.password,
+            options: {
+              data: { role: data.role }
+            }
+          });
+          if (authError) throw authError;
+
+          const auth_id = authData.user?.id ?? null;
+
+          // insert into customerstbl (or your users/profiles table)
+          const { error: insertError } = await db.from('customerstbl').insert([{
+            fullname: data.fullname,
+            address: data.address,
+            contactno: data.contactno,
+            email: data.email,
+            gender: data.gender,
+            meterid: data.role === 'customer' ? data.meterid : null,
+            age: parseInt(data.age, 10) || null,
+            date_of_birth: data.date_of_birth || null,
+            role: data.role,
+            auth_id
+          }]);
+
+          if (insertError) {
+            // optionally rollback user if needed (not shown here)
+            throw insertError;
+          }
+
+          message.textContent = '✅ Account successfully created!';
+          message.className = 'text-success fw-bold';
+          form.reset();
+
+          // restore UI state
+          if (currentUserRole === 'officestaff') {
+            populateRoleOptions(['customer'], true);
+            if (meterField) { meterField.style.display = 'block'; if (meterInput) meterInput.disabled = false; }
+          } else {
+            if (meterField) { meterField.style.display = 'none'; if (meterInput) meterInput.disabled = true; }
+          }
+        } catch (err) {
+          console.error('create account error:', err);
+          message.textContent = '❌ Error: ' + (err.message || JSON.stringify(err));
+          message.className = 'text-danger fw-bold';
+        }
+      });
+    }
+
+    // ---------- DEBUG: show localStorage values in console ----------
+    console.log('localStorage role:', localStorage.getItem('role'), 'staffName:', localStorage.getItem('staffName'));
+  })();
+  </script>
+</body>
+</html>
